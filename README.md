@@ -1,3 +1,9 @@
+# Android v2.8.29 — Warped, Smoke and Outlined
+
+Three new styles. Warped uses a bounded slice transform of existing glyphs, Outlined draws progressive glyph contours, Smoke emits neutral textured wisps. Denser Sparkles and irregular Fireworks. Random first, saved names retained, 50% particle alpha and independent overlapping vocals. Actual glyph alignment and TV rendering performance require testing.
+
+---
+
 # Android v2.8.28 — Sparkles and Fireworks
 
 Match Windows v0.6.43: warm moving sparkler ignition and detached multicolor fireworks with varied shapes and falling trails. Fixed emission times sampled from lyric playback; independent overlapping vocal owners, shared 50% group opacity, Random first and previous saved settings retained. Actual TV rendering/performance require testing.
