@@ -287,7 +287,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 unit.baseline+source.descent()+f*0.15f)
             paint.style=Paint.Style.STROKE
             paint.strokeJoin=Paint.Join.ROUND
-            paint.strokeWidth=(f*0.037f).coerceAtLeast(1f)
+            paint.strokeWidth=(f*0.052f).coerceAtLeast(1f)
             paint.color=Color.argb((127f*opacity).toInt().coerceIn(0,127),224,255,250)
             canvas.drawText(unit.text,unit.x,unit.baseline,paint)
             canvas.restoreToCount(save)
@@ -630,7 +630,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             val r=Color.red(col);val g=Color.green(col);val b=Color.blue(col)
             stroke(tint(r,g,b,(85*strength).toInt()),thickness*3.2f)
             stroke(tint(r,g,b,(245*strength).toInt()),thickness)
-            stroke(tint(255,249,224,(230*strength).toInt()),thickness*0.38f)
+            stroke(tint(255,255,255,(255*strength).toInt()),thickness*(if(wordEffect==WordEffect.SPARKLES)0.74f else 0.52f))
         }
         fun unit(seed:Int):Float {
             var v=seed*1664525+1013904223
@@ -645,11 +645,11 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             val phase=if(trailAge<0f)time else particleSeed*0.001f
             for(k in 0..2) {
                 val curl=phase*3f+k*2.4f+age*5f
-                val drift=kotlin.math.sin(curl)*age*0.65f
-                val radius=0.34f+age*0.92f
-                puff(drift-k*0.10f,-age*1.6f+kotlin.math.cos(curl)*age*0.35f,
-                    radius*(1.1f+k*0.1f),radius*0.68f,8+k%2,k,
-                    fade*(0.52f-k*0.08f),kotlin.math.sin(curl)*58f)
+                val drift=(kotlin.math.sin(curl)+0.42f*kotlin.math.sin(curl*2.7f))*age*0.72f
+                val radius=0.28f+age*0.85f
+                puff(drift-k*0.10f,-age*1.6f+kotlin.math.cos(curl)*age*0.45f,
+                    radius*(1.35f+k*0.12f),radius*0.43f,8+k%2,k,
+                    fade*(0.63f-k*0.08f),kotlin.math.sin(curl)*75f)
             }
             canvas.restoreToCount(layer)
             return
@@ -657,20 +657,23 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         if(wordEffect==WordEffect.SPARKLES || wordEffect==WordEffect.FIREWORKS) {
             val firework=wordEffect==WordEffect.FIREWORKS
             if(trailAge<0f) {
-                glow(0f,0f,if(firework)0.24f else 0.46f,1,if(firework)180 else 255)
-                glow(0f,0f,if(firework)0.075f else 0.17f,2,255)
+                glow(0f,0f,if(firework)0.24f else 0.46f,2,if(firework)180 else 255)
+                glow(0f,0f,if(firework)0.075f else 0.22f,2,255)
+                paint.style=Paint.Style.FILL
+                paint.color=tint(255,255,255,255)
+                canvas.drawCircle(0f,0f,0.075f,paint)
                 if(!firework) {
-                    sparkStroke(-0.17f,0f,0.17f,0f,Color.rgb(255,215,0),0.78f,0.018f)
-                    sparkStroke(0f,-0.17f,0f,0.17f,Color.rgb(255,215,0),0.78f,0.018f)
+                    sparkStroke(-0.17f,0f,0.17f,0f,Color.WHITE,0.95f,0.022f)
+                    sparkStroke(0f,-0.17f,0f,0.17f,Color.WHITE,0.95f,0.022f)
                 }
             } else {
                 val age=trailAge.coerceIn(0f,1f)
-                val fade=Math.pow((1f-age).toDouble(),1.35).toFloat()
+                val fade=Math.pow((1f-age).toDouble(),if(firework)1.15 else 1.05).toFloat()
                 if(fade>0f) {
                     val seed=particleSeed
                     val shape=(unit(seed+17)*3.999f).toInt()
                     val rays=if(firework)if(shape==1)44 else 40 else 11
-                    if(firework && age<0.20f)glow(0f,0f,0.36f*(1f-age),1,(255*(1f-age/0.20f)).toInt())
+                    if(firework && age<0.20f)glow(0f,0f,0.42f*(1f-age),2,(255*(1f-age/0.20f)).toInt())
                     val palette=intArrayOf(Color.rgb(255,188,64),Color.rgb(255,85,100),
                         Color.rgb(72,176,255),Color.rgb(196,100,255),Color.rgb(85,255,175))
                     val hue=palette[(unit(seed+23)*4.999f).toInt()]
@@ -689,13 +692,23 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         val x1=cx*end;var y1=cy*end+gravity*age*age
                         val x0=cx*start;var y0=cy*start+gravity*t0*t0
                         if(firework && shape==2){y0*=0.55f;y1*=0.55f}
-                        val strength=(0.45f+0.55f*unit(key+7))*fade*(0.8f+0.2f*kotlin.math.sin(age*25f+key%17))
-                        val col=if(firework)hue else Color.rgb(255,185+(unit(key+9)*60).toInt(),70)
+                        var strength=(0.45f+0.55f*unit(key+7))*fade*(0.8f+0.2f*kotlin.math.sin(age*25f+key%17))
+                        val cooling=((age-0.55f)/0.45f).coerceIn(0f,1f)
+                        val col=if(firework)hue else Color.rgb(255,255-(cooling*74).toInt(),255-(cooling*185).toInt())
+                        if(!firework)strength=(strength*1.38f).coerceAtMost(1f)
                         val thickness=0.018f+0.026f*unit(key+12)
-                        sparkStroke(x0,y0,x1,y1,col,strength,thickness)
+                        if(firework) {
+                            val mid=(t0+age)*0.5f
+                            val rm=rad(mid)
+                            val mx=cx*rm
+                            var my=cy*rm+gravity*mid*mid
+                            if(shape==2)my*=0.55f
+                            sparkStroke(x0,y0,mx,my,col,strength*0.65f,thickness*0.78f)
+                            sparkStroke(mx,my,x1,y1,col,strength,thickness)
+                        } else sparkStroke(x0,y0,x1,y1,col,strength,thickness)
                         if(firework && k%7==0 && age>0.28f){val q=(age-0.28f)*0.35f;sparkStroke(x1,y1,x1+q*kotlin.math.cos(a+1.2f),y1+q*kotlin.math.sin(a+1.2f),col,strength*0.70f,0.018f)}
-                        if(k%5==0 || !firework) {
-                            glow(x1,y1,0.085f,2,(255*strength).toInt())
+                        if(k%3==0 || !firework) {
+                            glow(x1,y1,if(firework)0.12f else 0.105f,2,(255*strength).toInt())
                             if(k%3==0 && age>0.28f && age<0.66f) {
                                 val size=0.09f*strength
                                 sparkStroke(x1-size,y1,x1+size,y1,col,strength,0.014f)
