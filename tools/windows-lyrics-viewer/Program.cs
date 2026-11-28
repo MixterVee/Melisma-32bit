@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.42";
+        Text = "Melisma Universal · Windows v0.6.43";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -3354,19 +3354,25 @@ internal sealed class LyricsCanvas : Control
         if(active<0 || active>=_planned.Count)return;
         long pos=frame.LyricPositionMs;
         bool gas=style==MelismaLyricAnimation.ColorfulGasCloud;
-        int count=gas?18:11,step=gas?65:40;
+        bool sparkle=style==MelismaLyricAnimation.Sparkles;
+        bool fireworks=style==MelismaLyricAnimation.Fireworks;
+        bool emitted=sparkle||fireworks;
+        int step=fireworks?480:sparkle?45:gas?65:40;
+        int count=fireworks?3:sparkle?10:gas?18:11;
+        int lifetime=fireworks?1350:sparkle?420:(count+1)*step;
         // Each historical sample carries the same owners as its original
         // lyric time, including a concurrently sung earlier line.
-        var histories=new List<(long when,int[] owners,float age)>(count);
+        var histories=new List<(long when,int[] owners,float age)>(count+1);
         var needed=new HashSet<int>(vocalOwners);
         int historicalPrimary=active;
-        for(int n=1;n<=count;n++)
+        for(int n=emitted?0:1;n<=count;n++)
         {
-            long when=pos-n*(long)step;
+            long when=emitted?LyricAnimationMotion.ParticleBirth(pos,step,n):pos-n*(long)step;
+            if(when<0 || pos-when>=lifetime)continue;
             while(historicalPrimary>0 && frame.Lines[historicalPrimary].AtMs>when)historicalPrimary--;
             if(frame.Lines[historicalPrimary].AtMs>when || LyricsInterlude.Around(frame.Lines,when).HasValue)continue;
             var owners=VocalOwners(frame,when,historicalPrimary);
-            histories.Add((when,owners,n/(float)(count+1)));
+            histories.Add((when,owners,emitted?LyricAnimationMotion.ParticleAge(pos,when,lifetime):n/(float)(count+1)));
             needed.UnionWith(owners);
         }
         var keys=new List<(int line,int word,long start)>();
@@ -3453,13 +3459,14 @@ internal sealed class LyricsCanvas : Control
             .Where(v=>v.HasValue).Select(v=>v!.Value).ToList();
         var selected=HighlightCursor(frame.Lines[active],pos);
         AnimationDiagnostic+=$"; word {selected.Word+1}, {selected.Progress:P0}; heads {heads.Count}/{vocalOwners.Length}; {(inGap?"interlude":heads.Count==0?"no usable word geometry":"head ready")}";
-        var particles=new List<(EnergyTarget target,float x,float alpha,float age)>();
+        var particles=new List<(EnergyTarget target,float x,float alpha,float age,int seed,float speed)>();
         foreach(var h in histories.AsEnumerable().Reverse())
         {
             foreach(int owner in h.owners)
             {
                 if(Sample(h.when,owner) is {} p)
-                    particles.Add((p.target,p.x,p.alpha*(vocalOwners.Contains(owner)?1f:0.48f),h.age));
+                    particles.Add((p.target,p.x,p.alpha*(emitted||vocalOwners.Contains(owner)?1f:0.48f),h.age,
+                        unchecked((int)(h.when/step)*7919+owner*104729),p.speed));
             }
         }
         if(heads.Count==0 && particles.Count==0)return;
@@ -3472,7 +3479,7 @@ internal sealed class LyricsCanvas : Control
             bounds=bounds.IsEmpty?b:RectangleF.Union(bounds,b);
         }
         foreach(var h in heads)Include(h.target,h.x,gas?4.5f:3.6f);
-        foreach(var p in particles)Include(p.target,p.x,gas?3.3f:2.1f);
+        foreach(var p in particles)Include(p.target,p.x,fireworks?3.6f:gas?3.3f:2.1f);
         bounds=RectangleF.Intersect(bounds,LyricsArea);
         if(bounds.Width<2 || bounds.Height<2){AnimationDiagnostic+="; outside viewport";return;}
         int bw=(int)Math.Ceiling(bounds.Width),bh=(int)Math.Ceiling(bounds.Height);
@@ -3492,7 +3499,7 @@ internal sealed class LyricsCanvas : Control
             {
                 float y=p.target.Ink.Top+p.target.Ink.Height/2-bounds.Top;
                 DrawEnergyMarker(lg,style,p.x-bounds.Left,y,p.target.Font*(p.target.Line==active?1f:0.78f),0,0,pos,
-                    p.alpha*(p.target.Line==active?1f:0.80f),trailAge:p.age);
+                    p.alpha*(p.target.Line==active?1f:0.80f),trailAge:p.age,particleSeed:p.seed,particleSpeed:p.speed);
             }
             foreach(var v in heads)
             {
@@ -3506,7 +3513,7 @@ internal sealed class LyricsCanvas : Control
                     w=Math.Min(w,v.target.Ink.Width);
                     x=LyricAnimationMotion.EnergyHeadX(x-w*0.25f,v.target.Ink.Left,v.target.Ink.Right,w*0.5f);
                 }
-                else if(style==MelismaLyricAnimation.Fireball)
+                else if(style==MelismaLyricAnimation.Fireball || emitted)
                     x=LyricAnimationMotion.EnergyHeadX(x,v.target.Ink.Left,v.target.Ink.Right,f*0.25f);
                 DrawEnergyMarker(lg,style,x-bounds.Left,y,f,w,angle,pos,v.alpha*(v.target.Line==active?1f:0.80f),
                     intensity:0.60f+0.40f*v.progress);
@@ -3568,7 +3575,7 @@ internal sealed class LyricsCanvas : Control
     });
 
     private static void DrawEnergyMarker(Graphics g, MelismaLyricAnimation style,
-        float x,float y,float font,float width,float angle,long positionMs,float opacity,float trailAge=-1f,float intensity=1f)
+        float x,float y,float font,float width,float angle,long positionMs,float opacity,float trailAge=-1f,float intensity=1f,int particleSeed=0,float particleSpeed=0f)
     {
         var saved=g.Save();
         try
@@ -3646,6 +3653,71 @@ internal sealed class LyricsCanvas : Control
                     v^=v>>16;v*=224682251u;v^=v>>13;
                     return (v&65535u)/32767.5f-1f;
                 }
+            }
+            void SparkStroke(float x0,float y0,float x1,float y1,Color col,float strength,float thickness)
+            {
+                path.Reset();path.AddLine(x0,y0,x1,y1);
+                Stroke(Tint(col.R,col.G,col.B,(int)(85*strength)),thickness*3.2f);
+                Stroke(Tint(col.R,col.G,col.B,(int)(245*strength)),thickness);
+                Stroke(Tint(255,249,224,(int)(230*strength)),thickness*0.38f);
+            }
+            float Unit(int seed)=>0.5f+0.5f*Noise(seed);
+            if(style is MelismaLyricAnimation.Sparkles or MelismaLyricAnimation.Fireworks)
+            {
+                bool firework=style==MelismaLyricAnimation.Fireworks;
+                if(trailAge<0)
+                {
+                    // The moving ignition point stays small. The detached
+                    // particles below own their birth position and lifetime.
+                    Glow(0,0,firework?0.17f:0.32f,1,firework?135:225);
+                    Glow(0,0,firework?0.045f:0.10f,2,255);
+                    if(!firework)
+                    {
+                        SparkStroke(-0.17f,0,0.17f,0,Color.Gold,0.78f,0.018f);
+                        SparkStroke(0,-0.17f,0,0.17f,Color.Gold,0.78f,0.018f);
+                    }
+                    return;
+                }
+                float age=Math.Clamp(trailAge,0,1);
+                float fade=LyricAnimationMotion.ParticleFade(age);
+                if(fade<=0)return;
+                int seed=particleSeed;
+                int shape=(int)(Unit(seed+17)*3.999f);
+                int rays=firework?shape==1?28:24:4;
+                Color[] palette=[Color.FromArgb(255,188,64),Color.FromArgb(255,85,100),
+                    Color.FromArgb(72,176,255),Color.FromArgb(196,100,255),Color.FromArgb(85,255,175)];
+                Color hue=palette[(int)(Unit(seed+23)*4.999f)];
+                float extent=firework?1.85f/(1f+Math.Min(particleSpeed,12f)*0.035f):1.35f;
+                float rotation=Unit(seed+41)*MathF.Tau;
+                for(int k=0;k<rays;k++)
+                {
+                    int key=unchecked(seed+k*97);
+                    float a=firework?rotation+MathF.Tau*k/rays+(Unit(key+1)-0.5f)*0.09f:
+                        Unit(key+1)*MathF.Tau;
+                    float speed=firework?shape==1?0.94f:0.60f+Unit(key+3)*0.40f:0.35f+Unit(key+3)*0.65f;
+                    float cx=MathF.Cos(a),cy=MathF.Sin(a);
+                    float t0=Math.Max(0,age-(firework?0.16f:0.23f));
+                    float gravity=firework?(shape==3?1.02f:0.42f):0.55f;
+                    float Rad(float t)=>extent*speed*(1f-MathF.Exp(-2.5f*t));
+                    float end=Rad(age),start=Rad(t0);
+                    float x1=cx*end,y1=cy*end+gravity*age*age;
+                    float x0=cx*start,y0=cy*start+gravity*t0*t0;
+                    if(firework && shape==2){y0*=0.55f;y1*=0.55f;}
+                    float strength=(0.70f+0.30f*Unit(key+7))*fade;
+                    Color col=firework?hue:Color.FromArgb(255,185+(int)(Unit(key+9)*60),70);
+                    SparkStroke(x0,y0,x1,y1,col,strength,firework?0.022f:0.026f);
+                    if(k%5==0 || !firework)
+                    {
+                        Glow(x1,y1,0.065f,2,(int)(255*strength));
+                        if(k%3==0 && age>0.28f && age<0.66f)
+                        {
+                            float s=0.09f*strength;
+                            SparkStroke(x1-s,y1,x1+s,y1,col,strength,0.014f);
+                            SparkStroke(x1,y1-s,x1,y1+s,col,strength,0.014f);
+                        }
+                    }
+                }
+                return;
             }
             if(trailAge>=0f)
             {

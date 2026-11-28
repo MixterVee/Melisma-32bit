@@ -1,3 +1,9 @@
+# Windows v0.6.43 — Sparkles and Fireworks
+
+Two new playhead-timed effects: Sparkles has a continuous warm sparkler core and radial streaks; Fireworks has detached multicolor burst events with radial, ring, flattened starburst and cascading shapes. Fixed-time emissions retain independent birth locations, fade through word transitions, and support overlapping vocal owners. Shared 50% opacity, Random first, unchanged persisted style IDs. Real playback and rendering performance require testing.
+
+---
+
 # Windows v0.6.42 — Random first and overlapping vocal refinements
 
 Random is the first menu item, existing saved values unchanged. Secondary heads/trails at 80% intensity and 78% size. Keep electric/fire cores within measured word bounds while leaving fading trails free. Warm cached textures for a saved energy/Random selection, rebuild layout when timed line objects change, and record bounded local startup diagnostics (animation-startup.log). Refine cloud swirl, embers and electrons. Existing nested TTML backing spans remain excluded. Actual first-launch and playback testing required.

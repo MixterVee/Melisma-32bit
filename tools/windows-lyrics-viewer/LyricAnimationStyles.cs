@@ -16,7 +16,9 @@ internal enum MelismaLyricAnimation
     Fireball,
     Electricity,
     AtomicField,
-    ColorfulGasCloud
+    ColorfulGasCloud,
+    Sparkles,
+    Fireworks
 }
 
 internal sealed class RandomLyricAnimation
@@ -35,7 +37,7 @@ internal sealed class RandomLyricAnimation
             MelismaLyricAnimation[] pool = [MelismaLyricAnimation.AndroidEnlargement,
                 MelismaLyricAnimation.BouncingBall, MelismaLyricAnimation.Underline,
                 MelismaLyricAnimation.Glow, MelismaLyricAnimation.SoapBubbles,
-                MelismaLyricAnimation.Fireball, MelismaLyricAnimation.Electricity, MelismaLyricAnimation.AtomicField, MelismaLyricAnimation.ColorfulGasCloud];
+                MelismaLyricAnimation.Fireball, MelismaLyricAnimation.Electricity, MelismaLyricAnimation.AtomicField, MelismaLyricAnimation.ColorfulGasCloud, MelismaLyricAnimation.Sparkles, MelismaLyricAnimation.Fireworks];
             if (_epoch.HasValue) pool = pool.Where(x => x != _selected).ToArray();
             _selected = pool[_next(pool.Length)];
             _epoch = epoch;
@@ -84,7 +86,7 @@ internal static class LyricAnimationMotion
     }
 
     internal static bool IsEnergy(MelismaLyricAnimation s) =>
-        s is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField or MelismaLyricAnimation.ColorfulGasCloud;
+        s is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField or MelismaLyricAnimation.ColorfulGasCloud or MelismaLyricAnimation.Sparkles or MelismaLyricAnimation.Fireworks;
     // Both the cyan fill and the energy head consume this exact cursor.
     internal readonly record struct HighlightCursor(int Word,float Progress,float Characters);
     internal static HighlightCursor HighlightAt<T>(IReadOnlyList<T> words,long pos,bool smooth,
@@ -110,6 +112,14 @@ internal static class LyricAnimationMotion
 
     // Keep the luminous head on the measured glyphs, with a soft trail free
     // to extend behind it. Short words use a proportional inset.
+    // Fixed emission times, independent of repaint frequency. Reconstruct
+    // particles at the same source position after a pause or seek.
+    internal static long ParticleBirth(long pos,int interval,int index) =>
+        pos - ((pos % interval + interval) % interval) - index*(long)interval;
+    internal static float ParticleAge(long pos,long birth,int life) =>
+        Math.Clamp((pos-birth)/(float)life,0f,1f);
+    internal static float ParticleFade(float age) =>
+        (1f-Math.Clamp(age,0f,1f))*(1f-Math.Clamp(age,0f,1f));
     internal static float EnergyHeadX(float x,float left,float right,float inset)
     {
         float margin=Math.Min(Math.Max(0,inset),Math.Max(0,(right-left)*0.5f));

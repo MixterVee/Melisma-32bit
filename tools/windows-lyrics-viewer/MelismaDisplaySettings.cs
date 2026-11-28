@@ -236,7 +236,7 @@ internal sealed class MelismaDisplaySettingsForm : Form
             value => settings.SmoothWordFill = value);
         Choice(lyrics, "Animation style",
             ["Random (each song)", "Android-style enlargement", "Bouncing ball", "Underline",
-             "Glow", "Highlight only (no motion)", "Soap bubbles", "Fireball", "Electricity", "Atomic field", "Colorful gas cloud"],
+             "Glow", "Highlight only (no motion)", "Soap bubbles", "Fireball", "Electricity", "Atomic field", "Colorful gas cloud", "Sparkles", "Fireworks"],
             Array.IndexOf(LyricAnimationMotion.MenuOrder,settings.AnimationStyle), i =>
             {
                 settings.AnimationStyle = LyricAnimationMotion.MenuOrder[i];
@@ -251,7 +251,7 @@ internal sealed class MelismaDisplaySettingsForm : Form
             "underline and glow follow genuine TTML/YRC word timing or " +
             "enhanced-LRC onsets; they never invent timestamps. " +
             "Line-only lyrics retain normal line highlighting. " +
-            "Highlight only disables animated word effects. Random picks a moving effect (including all three energy effects) per track, shared by all displays.");
+            "Highlight only disables animated word effects. Random picks a moving effect (including Sparkles and Fireworks) per track, shared by all displays.");
 
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 51,
             BackColor = Color.FromArgb(17, 23, 39) };
