@@ -344,38 +344,59 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 }
             }
             WordEffect.ELECTRICITY -> {
-                val half=(u.width/font*0.5f).coerceIn(0.35f,1.75f)
-                // Thin irregular filaments, tapered branches and dim diffuse light.
-                for(j in 0..5) glow(-half+j*half*0.4f,-0.12f,0.27f,3,42)
-                for(arc in 0..2) {
+                // A branching discharge, not parallel sine waves. Morph the
+                // irregular jagged geometry continuously between seeded strikes.
+                val half=(u.width/font*0.65f).coerceIn(0.48f,2.0f)
+                val tick=time*3.5f
+                val epoch=kotlin.math.floor(tick).toInt()
+                val blend=effectEase(tick-epoch)
+                fun noise(seed:Int):Float {
+                    var v=seed*1664525+1013904223
+                    v=v xor (v ushr 16)
+                    v*=224682251.toInt()
+                    v=v xor (v ushr 13)
+                    return (v and 65535)/32767.5f-1f
+                }
+                fun jitter(k:Int):Float {
+                    val a=noise(epoch*131+k*37)
+                    return a+(noise((epoch+1)*131+k*37)-a)*blend
+                }
+                fun px(k:Int):Float = -half+2f*half*k/12f
+                fun py(k:Int):Float {
+                    val t=k/12f
+                    return -0.07f-jitter(k+40)*0.17f*kotlin.math.sin(t*Math.PI.toFloat())
+                }
+                for(k in 0..4) glow(-half+k*half*0.5f,-0.08f,0.24f,3,32)
+                energyPath.reset()
+                energyPath.moveTo(px(0),py(0))
+                for(k in 1..12) energyPath.lineTo(px(k),py(k))
+                stroke(tint(12,95,255,28),0.13f)
+                stroke(tint(35,155,255,95),0.045f)
+                stroke(tint(220,250,255,220),0.015f)
+                // Forks originate at actual vertices of the main discharge.
+                for(b in 0..3) {
+                    val k=2+b*2
+                    val x0=px(k); val y0=py(k)
+                    val dx=(if(b%2==0)-1f else 1f)*(0.17f+half*0.17f)
+                    val rise=0.23f+0.12f*(jitter(k+65)+1f)
                     energyPath.reset()
-                    for(j in 0..16) {
-                        val t=j/16f
-                        val xx=(t*2f-1f)*half
-                        val yy=-0.06f-arc*0.115f+
-                            (kotlin.math.sin(j*2.73f+arc*2.1f+time*5f)*0.10f+
-                             kotlin.math.sin(j*5.21f-time*3f)*0.045f)*
-                             kotlin.math.sin(t*Math.PI.toFloat())
-                        if(j==0) energyPath.moveTo(xx,yy) else energyPath.lineTo(xx,yy)
+                    energyPath.moveTo(x0,y0)
+                    energyPath.lineTo(x0+dx*0.45f,y0-rise*0.30f)
+                    energyPath.lineTo(x0+dx*0.25f,y0-rise*0.62f)
+                    energyPath.lineTo(x0+dx,y0-rise)
+                    stroke(tint(36,139,255,72),0.038f)
+                    stroke(tint(205,245,255,145),0.009f)
+                    if(b%2==0) {
+                        energyPath.reset()
+                        energyPath.moveTo(x0+dx*0.25f,y0-rise*0.62f)
+                        energyPath.lineTo(x0-dx*0.18f,y0-rise*0.83f)
+                        energyPath.lineTo(x0-dx*0.35f,y0-rise*1.05f)
+                        stroke(tint(110,206,255,95),0.008f)
                     }
-                    stroke(tint(15,105,255,25),0.13f)
-                    stroke(tint(45,174,255,72),0.042f)
-                    stroke(tint(205,244,255,155-arc*25),0.014f)
+                    glow(x0+dx,y0-rise,0.057f,4,95)
                 }
-                for(j in 0..3) {
-                    val xx=(-0.8f+j*0.47f)*half
-                    val dy=0.16f+0.12f*kotlin.math.sin(time*4f+j)
-                    energyPath.reset()
-                    energyPath.moveTo(xx,-0.1f)
-                    energyPath.lineTo(xx+0.10f,-0.22f)
-                    energyPath.lineTo(xx-0.02f,-0.27f)
-                    energyPath.lineTo(xx+0.16f,-0.27f-dy)
-                    stroke(tint(54,164,255,75),0.025f)
-                    stroke(tint(208,247,255,115),0.009f)
-                    glow(xx+0.16f,-0.27f-dy,0.065f,4,120)
-                }
-                glow(half*0.82f,-0.13f,0.24f,3,125)
-                glow(half*0.82f,-0.13f,0.075f,2,200)
+                glow(half,-0.07f,0.25f,3,125)
+                glow(half,-0.07f,0.067f,2,200)
             }
             WordEffect.ATOMIC_FIELD -> {
                 // A stylized atom with volumetric light, delicate orbital arcs
