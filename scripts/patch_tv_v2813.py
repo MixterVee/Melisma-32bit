@@ -245,6 +245,16 @@ edit("ui/lyrics/LyricsRenderer.kt", [
     }
 
     private val energyPath = android.graphics.Path()
+    // Cached unit-radius light textures: actual smooth alpha falloff, no solid discs.
+    private val energyGlows by lazy {
+        intArrayOf(0xffff5918.toInt(),0xffffbc57.toInt(),0xffefffff.toInt(),
+            0xff259dff.toInt(),0xff84dfff.toInt()).map { c ->
+            android.graphics.RadialGradient(0f,0f,1f,
+                intArrayOf(c, (c and 0x00ffffff) or 0x72000000,
+                    (c and 0x00ffffff) or 0x16000000, c and 0x00ffffff),
+                floatArrayOf(0f,0.22f,0.57f,1f),android.graphics.Shader.TileMode.CLAMP)
+        }
+    }
 
     private fun drawEnergyMarker(canvas: Canvas, line: LineLayout, font: Float,
                                  positionMs: Int, opacity: Float) {
@@ -260,7 +270,15 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         val (travel, angle) = flameTravel(p, (u.endMs-u.startMs).coerceAtLeast(1).toFloat(),
             (u.centerX-from)/font.coerceAtLeast(1f))
         val x = from + (u.centerX-from)*travel
-        val y = u.baseline-font*1.02f
+        // Use the real font ascent, not a guessed baseline offset. Leave room
+        // for the luminous field above the ink; only its faint halo may overlap.
+        val inkTop = u.baseline + layout.metrics.paintFor(line.role).ascent()
+        val clearance = when(wordEffect) {
+            WordEffect.ATOMIC_FIELD -> 0.62f
+            WordEffect.ELECTRICITY -> 0.27f
+            else -> 0.32f
+        }
+        val y = inkTop-font*clearance
         val time = positionMs / 1000f
         canvas.save()
         canvas.translate(x,y)
@@ -269,10 +287,18 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         paint.isAntiAlias = true
         fun tint(r:Int,g:Int,b:Int,a:Int):Int =
             Color.argb((a*opacity).toInt().coerceIn(0,255),r,g,b)
-        fun dot(x:Float,y:Float,r:Float,c:Int) {
+        fun glow(x:Float,y:Float,r:Float,kind:Int,a:Int) {
+            if(r<=0f) return
+            canvas.save()
+            canvas.translate(x,y)
+            canvas.scale(r,r)
             paint.style=Paint.Style.FILL
-            paint.color=c
-            canvas.drawCircle(x,y,r,paint)
+            paint.shader=energyGlows[kind]
+            paint.alpha=(a*opacity).toInt().coerceIn(0,255)
+            canvas.drawCircle(0f,0f,1f,paint)
+            paint.shader=null
+            paint.alpha=255
+            canvas.restore()
         }
         fun stroke(c:Int,w:Float) {
             paint.style=Paint.Style.STROKE
@@ -285,78 +311,110 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         when(wordEffect) {
             WordEffect.FIREBALL -> {
                 canvas.rotate(angle)
-                val lean = abs(angle)/85f
-                val length = 0.65f+lean*0.85f
-                dot(0f,0f,0.30f,tint(255,85,10,36))
-                for (layer in 0..2) {
-                    val width = 0.23f-layer*0.055f
-                    val l = length*(1f-layer*0.24f)
-                    val wave = kotlin.math.sin(time*8f+layer*1.4f)*0.10f
-                    energyPath.reset()
-                    energyPath.moveTo(-width,0.04f)
-                    energyPath.cubicTo(-width*2,-l*0.30f, wave-width,-l*0.65f,wave,-l)
-                    energyPath.cubicTo(wave+width*0.6f,-l*0.68f,width*2,-l*0.22f,width,0.04f)
-                    energyPath.quadTo(0f,0.30f,-width,0.04f)
-                    energyPath.close()
-                    paint.style=Paint.Style.FILL
-                    paint.color=when(layer){0->tint(235,52,12,150);1->tint(255,126,12,225);else->tint(255,220,85,245)}
-                    canvas.drawPath(energyPath,paint)
+                val lean=abs(angle)/85f
+                val length=0.78f+lean*1.10f
+                // A turbulent, transparent plume. Overlapping soft puffs and
+                // narrow filaments give volume without an outlined flame icon.
+                for(j in 17 downTo 0) {
+                    val t=j/17f
+                    val wave=(kotlin.math.sin(t*8f-time*8f)+0.45f*kotlin.math.sin(t*19f+time*5f))*t*0.12f
+                    val radius=(0.18f+0.14f*kotlin.math.sin(t*Math.PI.toFloat()))*(1f-t*0.65f)
+                    glow(wave,-length*t,radius*1.55f,0,(110f*(1f-t)).toInt())
+                    if(j%2==0) glow(wave*0.7f,-length*t,radius*0.76f,1,(135f*(1f-t)).toInt())
                 }
-                dot(0f,0f,0.14f,tint(255,245,175,255))
-                dot(-0.035f,-0.02f,0.07f,tint(255,255,255,255))
-                for(j in 0..4) {
-                    val age=((time*0.9f+j*0.23f)%1f)
-                    val dx=kotlin.math.sin(j*2.4f+time*3f)*age*0.32f
-                    dot(dx,-length*age,0.035f*(1f-age)+0.012f,tint(255,145,35,((1f-age)*170).toInt()))
+                for(k in 0..2) {
+                    energyPath.reset()
+                    for(j in 0..12) {
+                        val t=j/12f
+                        val xx=(k-1)*0.08f*t+
+                            kotlin.math.sin(t*13f-time*7f+k*2.1f)*t*0.15f
+                        val yy=-length*t*(0.72f+k*0.12f)
+                        if(j==0) energyPath.moveTo(xx,yy) else energyPath.lineTo(xx,yy)
+                    }
+                    stroke(tint(255,126,30,36),0.065f)
+                    stroke(tint(255,215,135,64),0.012f)
+                }
+                glow(0f,0f,0.38f,0,120)
+                glow(0f,0f,0.21f,1,195)
+                glow(0f,0f,0.085f,2,225)
+                for(j in 0..6) {
+                    val t=(time*0.85f+j*0.157f)%1f
+                    val dx=kotlin.math.sin(j*2.4f+time*3f)*t*0.34f
+                    glow(dx,-length*t,0.034f+0.025f*(1f-t),1,((1f-t)*150).toInt())
                 }
             }
             WordEffect.ELECTRICITY -> {
-                val half=(u.width/font*0.5f).coerceIn(0.35f,2.2f)
-                for (arc in 0..2) {
+                val half=(u.width/font*0.5f).coerceIn(0.35f,1.75f)
+                // Thin irregular filaments, tapered branches and dim diffuse light.
+                for(j in 0..5) glow(-half+j*half*0.4f,-0.12f,0.27f,3,42)
+                for(arc in 0..2) {
                     energyPath.reset()
-                    for (j in 0..10) {
-                        val t=j/10f
+                    for(j in 0..16) {
+                        val t=j/16f
                         val xx=(t*2f-1f)*half
-                        val yy=-0.07f-arc*0.14f+
-                            kotlin.math.sin(j*2.8f+arc*2.1f+time*5f)*0.17f
+                        val yy=-0.06f-arc*0.115f+
+                            (kotlin.math.sin(j*2.73f+arc*2.1f+time*5f)*0.10f+
+                             kotlin.math.sin(j*5.21f-time*3f)*0.045f)*
+                             kotlin.math.sin(t*Math.PI.toFloat())
                         if(j==0) energyPath.moveTo(xx,yy) else energyPath.lineTo(xx,yy)
                     }
-                    stroke(tint(12,110,255,48),0.19f)
-                    stroke(tint(40,195,255,190),0.065f)
-                    stroke(tint(220,255,255,245),0.022f)
+                    stroke(tint(15,105,255,25),0.13f)
+                    stroke(tint(45,174,255,72),0.042f)
+                    stroke(tint(205,244,255,155-arc*25),0.014f)
                 }
-                for(j in 0..5) {
-                    val t=(time*0.8f+j/6f)%1f
-                    val xx=(j/5f*2f-1f)*half
-                    dot(xx,-0.25f-t*0.45f,0.025f,tint(95,210,255,((1f-t)*190).toInt()))
+                for(j in 0..3) {
+                    val xx=(-0.8f+j*0.47f)*half
+                    val dy=0.16f+0.12f*kotlin.math.sin(time*4f+j)
+                    energyPath.reset()
+                    energyPath.moveTo(xx,-0.1f)
+                    energyPath.lineTo(xx+0.10f,-0.22f)
+                    energyPath.lineTo(xx-0.02f,-0.27f)
+                    energyPath.lineTo(xx+0.16f,-0.27f-dy)
+                    stroke(tint(54,164,255,75),0.025f)
+                    stroke(tint(208,247,255,115),0.009f)
+                    glow(xx+0.16f,-0.27f-dy,0.065f,4,120)
                 }
+                glow(half*0.82f,-0.13f,0.24f,3,125)
+                glow(half*0.82f,-0.13f,0.075f,2,200)
             }
             WordEffect.ATOMIC_FIELD -> {
-                dot(0f,0f,0.45f,tint(40,155,255,32))
-                for(j in 0..5) {
-                    val a=j*Math.PI.toFloat()/3f
-                    dot(kotlin.math.cos(a)*0.105f,kotlin.math.sin(a)*0.105f,0.10f,
-                        if(j%2==0)tint(255,155,85,230) else tint(85,185,255,240))
+                // A stylized atom with volumetric light, delicate orbital arcs
+                // and diffuse particles, not solid colored balls.
+                glow(0f,0f,0.44f,3,135)
+                for(j in 0..6) {
+                    val a=j*2.39996f+time*0.7f
+                    val r=0.045f+0.012f*j
+                    glow(kotlin.math.cos(a)*r,kotlin.math.sin(a)*r,
+                        0.105f,if(j%2==0)1 else 4,135)
                 }
-                dot(0f,0f,0.085f,tint(230,250,255,255))
+                glow(0f,0f,0.12f,2,210)
                 for(orbit in 0..2) {
                     canvas.save()
-                    canvas.rotate(orbit*60f+time*15f)
-                    paint.style=Paint.Style.STROKE
-                    paint.strokeWidth=0.026f
-                    paint.color=tint(255,167,92,155)
-                    canvas.drawOval(-0.78f,-0.26f,0.78f,0.26f,paint)
-                    val phase=time*(2.5f+orbit*0.65f)+orbit*2.1f
-                    val ex=kotlin.math.cos(phase)*0.78f
-                    val ey=kotlin.math.sin(phase)*0.26f
-                    dot(ex,ey,0.12f,tint(30,160,255,70))
-                    dot(ex,ey,0.052f,tint(210,250,255,255))
+                    canvas.rotate(orbit*60f+time*12f)
+                    val rx=0.72f+orbit*0.045f
+                    val ry=0.20f+orbit*0.025f
+                    val phase=time*(2.4f+orbit*0.6f)+orbit*2.1f
+                    // Fading orbital streaks instead of hard full ellipses.
+                    for(k in 0..11) {
+                        val a=phase-k*0.22f
+                        val b=a-0.24f
+                        energyPath.reset()
+                        energyPath.moveTo(kotlin.math.cos(a)*rx,kotlin.math.sin(a)*ry)
+                        energyPath.lineTo(kotlin.math.cos(b)*rx,kotlin.math.sin(b)*ry)
+                        stroke(tint(255,126,63,32-k*2),0.045f)
+                        stroke(tint(255,205,155,135-k*10),0.012f)
+                    }
+                    val ex=kotlin.math.cos(phase)*rx
+                    val ey=kotlin.math.sin(phase)*ry
+                    glow(ex,ey,0.17f,3,130)
+                    glow(ex,ey,0.065f,2,210)
                     canvas.restore()
                 }
-                for(j in 0..6) {
-                    val phase=time*0.65f+j*2.4f
-                    dot(kotlin.math.cos(phase)*(0.95f+j*0.07f),
-                        kotlin.math.sin(phase)*0.45f,0.025f,tint(100,190,255,120))
+                for(j in 0..11) {
+                    val phase=time*(0.45f+j*0.025f)+j*2.39996f
+                    glow(kotlin.math.cos(phase)*(0.65f+j*0.035f),
+                        kotlin.math.sin(phase)*(0.20f+j*0.022f),
+                        0.035f+j%3*0.014f,4,65+j%4*20)
                 }
             }
             else -> {}
