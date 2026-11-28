@@ -1,3 +1,9 @@
+# Windows v0.6.33 — translucent energy effects and branching lightning arcs
+
+Matches Android v2.8.18: elevated marker positioning, soft radial light, transparent flame plume, branching bowed lightning arcs, fading orbital streaks. No timing/audio changes. Real playback quality and performance need validation.
+
+---
+
 # Windows v0.6.32 — Fireball, Electricity and Atomic field
 
 Three matching live vector effects from Android v2.8.17, included in Random. Flame tilt follows normalized word movement; electricity is localized with smooth changing paths, no full-screen flashing; atomic field uses stylized orbit paths and moving particles. No audio or lyric timestamp changes. Real device rendering and performance need testing. Concept artwork is inspiration, not an exact asset.
