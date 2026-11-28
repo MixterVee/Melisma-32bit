@@ -1,3 +1,9 @@
+# Windows v0.6.40 — shared highlight cursor
+
+Cyan fill and energy head use one cursor; keep head at final sung word until the highlighted line changes or an interlude begins. Sources diagnostics show selected/resolved effect, line, word/progress and skip status. Refine cloud wisps, flame tongues, lightning and atomic depth. Startup issue not yet reproduced; device test required.
+
+---
+
 # Windows v0.6.39 — active-line energy ownership
 
 Restrict leading effects to the actual active line; historical particles follow the line that was current at their sampled time and fade on previous lines. Suppress the leading effect during interludes. Invalidate cast display on selection changes. Larger, longer gas cloud, brighter fire core and richer atomic field. Startup cause not proven; actual device testing required.
