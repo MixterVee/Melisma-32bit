@@ -1,3 +1,9 @@
+# Android v2.8.21 — continuous energy handoffs
+
+Match Windows v0.6.36: playback-time overlay trajectory, stretch from previous to current word, hold through short gaps, crossfade at row wrap, fade longer gaps. Hierarchical branching lightning, more flame turbulence and orbital detail. Retain 50% maximum group opacity and normal lyric spacing. Actual visual quality and ARM32 performance require device testing.
+
+---
+
 # Android v2.8.20 — on-word translucent energy overlays
 
 Restore the normal row layout; remove the dedicated lane patch from the active workflow. Composite all three enhanced energy effects directly on the active word in a bounded saveLayerAlpha at maximum 127/255 opacity. Stronger branching lightning, larger turbulent flame and luminous orbital particles. No lyric timing changes. Actual visual quality and ARM32/64 performance need testing.
