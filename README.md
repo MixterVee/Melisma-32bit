@@ -1,3 +1,9 @@
+# Android v2.8.24 — active-line energy ownership
+
+Match Windows v0.6.39. Leading effects only target the current line; residual particles use historical line ownership and fade on prior lines. No head on interlude. Read selected animation during drawing, rather than relying solely on SideEffect. Expanded longer-lived gas cloud, brighter fire core, denser atomic particles, stronger lightning. Startup root cause not proven; device visuals and performance need testing.
+
+---
+
 # Android v2.8.23 — Colorful gas cloud and textured particles
 
 Match Windows v0.6.38. Ten fixed choices and Random last. New multicolor cloud uses cached 64px fractal-density textures and persistent word-following trails. Fire uses textured flame and brighter embers, atomic orbits use depth-dependent brightness and textured particles, electrical channels have sharper cores and a backward bias. Group alpha remains <=50%. Visual quality and ARM32 performance require device testing.

@@ -94,6 +94,8 @@ internal fun flameTravel(progress: Float, durationMs: Float, distanceInFonts: Fl
 internal fun isEnergy(s: WordEffect): Boolean =
     s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD || s == WordEffect.COLORFUL_GAS_CLOUD
 
+internal fun energyWordEligible(line:Int,owner:Int,start:Long,position:Long):Boolean = line==owner && start<=position
+
 internal fun energyHeadProgress(elapsed: Float,duration: Float): Float =
     (elapsed/duration.coerceAtLeast(1f)).coerceIn(0f,1f)
 
@@ -136,6 +138,9 @@ edit("ui/lyrics/LyricsView.kt", [
     ("            renderer.animationStyle = settings.textAnimationStyle", """            renderer.animationStyle = settings.textAnimationStyle
             renderer.wordEffect = sharedWordEffectPicker.resolve(settings.wordEffect,
                 animationTrackKey ?: "unidentified")""", 1),
+    ("                renderer.draw(canvas.nativeCanvas, position, nanos)", """                renderer.wordEffect = sharedWordEffectPicker.resolve(settings.wordEffect,
+                    animationTrackKey ?: "unidentified")
+                renderer.draw(canvas.nativeCanvas, position, nanos)""", 1),
 ])
 edit("ui/PlayerScreen.kt", [
     ("                        document = document,\n                        settings = settings,\n                        positionMsProvider = positionProvider,", """                        document = document,
@@ -290,24 +295,24 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         if(activeIndex<0 || activeIndex>=layout.lines.size)return
         val pos=positionMs.toLong()
         val targets=ArrayList<EnergyTarget>()
-        for(l in (activeIndex-3).coerceAtLeast(0)..(activeIndex+1).coerceAtMost(layout.lines.lastIndex)) {
+        for(l in (activeIndex-3).coerceAtLeast(0)..activeIndex) {
             val line=layout.lines[l]
             if(line.isInterlude || line.role==LineRole.BACKGROUND)continue
             val font=layout.metrics.fontSizeFor(line.role)
             val source=layout.metrics.paintFor(line.role)
             for(u in line.units) {
-                if(u.text.isBlank() || u.endMs<=u.startMs || u.startMs>pos+180)continue
+                if(u.text.isBlank() || u.endMs<=u.startMs)continue
                 targets.add(EnergyTarget(line,u,font,line.top-scrollY+u.baseline+
                     (source.ascent()+source.descent())*0.5f))
             }
         }
-        targets.sortBy { it.unit.startMs }
+        targets.sortWith(compareBy<EnergyTarget> { it.line.index }.thenBy { it.unit.startMs })
         if(targets.isEmpty())return
-        fun sample(whenMs:Long):EnergySample? {
-            val k=targets.indexOfLast { it.unit.startMs<=whenMs }
+        fun sample(whenMs:Long,owner:Int):EnergySample? {
+            val k=targets.indexOfLast { energyWordEligible(it.line.index,owner,it.unit.startMs.toLong(),whenMs) }
             if(k<0)return null
             val to=targets[k]
-            val next=targets.getOrNull(k+1)?.unit?.startMs?.toLong() ?: Long.MAX_VALUE
+            val next=targets.getOrNull(k+1)?.takeIf { it.line.index==owner }?.unit?.startMs?.toLong() ?: Long.MAX_VALUE
             val end=minOf(to.unit.endMs.toLong(),next).coerceAtLeast(to.unit.startMs.toLong()+1)
             val duration=(end-to.unit.startMs).coerceAtLeast(1).toFloat()
             val p=energyHeadProgress((whenMs-to.unit.startMs).toFloat(),duration)
@@ -325,11 +330,21 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             } else fade*=effectEase((whenMs-to.unit.startMs)/55f)
             return EnergySample(to,x,fade,speed,p)
         }
-        val head=sample(pos)
-        val particles=ArrayList<Pair<EnergySample,Float>>(11)
-        for(n in 11 downTo 1) {
-            val age=n*40L
-            sample(pos-age)?.let { particles.add(it to age/480f) }
+        val head=if(layout.lines[activeIndex].isInterlude)null else sample(pos,activeIndex)
+        val gas=wordEffect==WordEffect.COLORFUL_GAS_CLOUD
+        val count=if(gas)18 else 11
+        val step=if(gas)65L else 40L
+        val particles=ArrayList<Pair<EnergySample,Float>>(count)
+        for(n in count downTo 1) {
+            val age=n*step
+            val whenMs=pos-age
+            var owner=activeIndex
+            while(owner>0 && layout.lines[owner].startMs>whenMs)owner--
+            if(layout.lines[owner].startMs>whenMs || layout.lines[owner].isInterlude)continue
+            sample(whenMs,owner)?.let {
+                particles.add(it.copy(alpha=it.alpha*(if(owner==activeIndex)1f else 0.48f)) to
+                    age.toFloat()/((count+1)*step).toFloat())
+            }
         }
         if(head==null && particles.isEmpty())return
         val bounds=android.graphics.RectF()
@@ -337,10 +352,10 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             val f=v.target.font.coerceAtLeast(1f)
             val x=contentLeftPx+v.x
             val y=v.target.y
-            bounds.union(x-f*extent,y-f*2.0f,x+f*extent,y+f*1.7f)
+            bounds.union(x-f*extent,y-f*3.0f,x+f*extent,y+f*2.6f)
         }
-        head?.let { include(it,3.6f) }
-        for((v,_) in particles)include(v,1.7f)
+        head?.let { include(it,if(gas)4.5f else 3.6f) }
+        for((v,_) in particles)include(v,if(gas)3.3f else 2.1f)
         if(!bounds.intersect(contentLeftPx,0f,contentLeftPx+layout.widthPx,viewportHeight))return
         if(bounds.width()<2f || bounds.height()<2f)return
         // All particles and the head share one layer; no accumulation above 50%.
@@ -439,13 +454,13 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             canvas.restoreToCount(state)
         }
         fun cloud(age:Float,fade:Float,phase:Float) {
-            val spread=0.48f+age*0.75f
+            val spread=0.85f+age*1.20f
             for(k in 0..4) {
                 val a=phase*1.6f+k*2.39996f
                 val color=3+((phase*0.35f+10000f).toInt()+k)%5
-                puff(kotlin.math.cos(a)*spread*0.68f,kotlin.math.sin(a)*spread*0.37f-age*0.35f,
+                puff(kotlin.math.cos(a)*spread*0.95f,kotlin.math.sin(a)*spread*0.45f-age*0.35f,
                     spread*(0.83f+k%2*0.18f),spread*0.72f,color,k,
-                    fade*0.72f,a*40f)
+                    fade*0.88f,a*40f)
             }
         }
         fun stroke(c:Int,w:Float) {
@@ -503,7 +518,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             WordEffect.FIREBALL -> {
                 canvas.rotate(angle)
                 val lean=abs(angle)/85f
-                val length=0.85f+lean*0.85f
+                val length=0.82f+lean*1.35f
                 // A turbulent, transparent plume. Overlapping soft puffs and
                 // narrow filaments give volume without an outlined flame icon.
                 for(k in 13 downTo 0) {
@@ -513,9 +528,10 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     puff(wave,-length*t,r*1.45f,r*1.8f,0,k,0.90f*(1f-t*0.75f),wave*80f)
                     if(k%2==0)puff(wave*0.6f,-length*t,r*0.85f,r*1.25f,1,k,0.95f*(1f-t),wave*40f)
                 }
-                glow(0f,0f,0.43f,1,230)
-                glow(0f,0f,0.22f,2,255)
-                glow(0f,0f,0.09f,2,255)
+                puff(0f,-0.23f,0.23f,0.62f,1,2,1f,0f)
+                glow(0f,0f,0.48f,1,255)
+                glow(0f,0f,0.27f,2,255)
+                glow(0f,0f,0.12f,2,255)
                 for(j in 0..10) {
                     val t=(time*0.85f+j*0.091f)%1f
                     val dx=kotlin.math.sin(j*2.4f+time*3f)*t*0.34f
@@ -572,7 +588,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     stroke(tint(18,72,255,(55*strength).toInt()),0.18f)
                     stroke(tint(31,133,255,(135*strength).toInt()),0.065f)
                     stroke(tint(122,212,255,(255*strength).toInt()),0.036f)
-                    stroke(tint(255,255,255,(255*strength).toInt()),0.019f)
+                    stroke(tint(255,255,255,(255*strength).toInt()),0.015f+0.012f*strength)
                 }
                 val main=bolt(-half,0.05f,half,-0.10f,6,17,0.34f)
                 channel(main,0.78f+intensity*0.22f)
@@ -599,7 +615,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             WordEffect.ATOMIC_FIELD -> {
                 // A stylized atom with volumetric light, delicate orbital arcs
                 // and diffuse particles, not solid colored balls.
-                puff(0f,0f,1.05f,0.72f,2,2,0.85f,time*18f)
+                puff(0f,0f,1.45f,0.96f,2,2,0.95f,time*18f)
                 glow(0f,0f,0.58f,3,230)
                 for(j in 0..6) {
                     val a=j*2.39996f+time*0.7f
@@ -632,11 +648,11 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     glow(ex,ey,0.115f*depthScale,2,255)
                     canvas.restore()
                 }
-                for(j in 0..19) {
+                for(j in 0..31) {
                     val phase=time*(0.45f+j*0.025f)+j*2.39996f
                     glow(kotlin.math.cos(phase)*(0.65f+j*0.035f),
                         kotlin.math.sin(phase)*(0.20f+j*0.022f),
-                        0.035f+j%3*0.014f,4,65+j%4*20)
+                        0.045f+j%3*0.017f,4,95+j%4*25)
                 }
             }
             else -> {}
@@ -720,6 +736,11 @@ class WordEffectsTest {
         assertEquals(0f, flameTravel(1f, 500f, 3f).second, 0.001f)
         assertTrue(kotlin.math.abs(flameTravel(0.3f,120f,3f).second) >
             kotlin.math.abs(flameTravel(0.3f,500f,3f).second))
+    }
+    @Test fun energyHeadRejectsOverlappingOlderLine() {
+        assertFalse(energyWordEligible(2,3,1950,2000))
+        assertTrue(energyWordEligible(3,3,1900,2000))
+        assertFalse(energyWordEligible(3,3,2100,2000))
     }
     @Test fun energyHeadMovesAcrossSustainedWords() {
         assertEquals(0f,energyHeadProgress(0f,1000f),0.001f)
