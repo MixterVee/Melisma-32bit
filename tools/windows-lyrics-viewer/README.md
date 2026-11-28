@@ -1,3 +1,9 @@
+# Windows v0.6.39 — active-line energy ownership
+
+Restrict leading effects to the actual active line; historical particles follow the line that was current at their sampled time and fade on previous lines. Suppress the leading effect during interludes. Invalidate cast display on selection changes. Larger, longer gas cloud, brighter fire core and richer atomic field. Startup cause not proven; actual device testing required.
+
+---
+
 # Windows v0.6.38 — colorful gas cloud and textured particles
 
 New Colorful gas cloud (10 fixed choices, Random last). Cached 64x64 fractal-density texture sprites give colored cloud, fire and atomic particles varied internal texture and soft boundaries. Fire uses a hot core and stronger embers; atomic orbits have depth-dependent brightness; lightning is sharper and biased behind the highlight. Keep persistent trails, playback timing and 50% group opacity. Visual and performance testing required.

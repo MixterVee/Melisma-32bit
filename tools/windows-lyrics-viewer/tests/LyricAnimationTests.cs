@@ -44,6 +44,10 @@ internal static class LyricAnimationTests
             LyricAnimationMotion.MenuOrder[^2]==MelismaLyricAnimation.ColorfulGasCloud &&
             (int)MelismaLyricAnimation.AtomicField==9,
             "New gas effect uses continuous motion and preserves saved style IDs");
+        check(!LyricAnimationMotion.EnergyWordEligible(2,3,1950,2000) &&
+            LyricAnimationMotion.EnergyWordEligible(3,3,1900,2000) &&
+            !LyricAnimationMotion.EnergyWordEligible(3,3,2100,2000),
+            "Energy head cannot retarget an older or future lyric even with overlapping timestamps");
         var random = new RandomLyricAnimation(_ => 0);
         var first = random.Resolve(MelismaLyricAnimation.Random, 10);
         check(first == random.Resolve(MelismaLyricAnimation.Random, 10), "Random stable across frames/displays/seeks");
