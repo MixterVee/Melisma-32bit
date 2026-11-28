@@ -108,10 +108,18 @@ internal static class LyricAnimationMotion
         Func<T,long> start,Func<T,long> end) =>
         words!=null && words.Any(w=>end(w)>start(w) && start(w)<=pos && pos<end(w));
 
+    // Keep the luminous head on the measured glyphs, with a soft trail free
+    // to extend behind it. Short words use a proportional inset.
+    internal static float EnergyHeadX(float x,float left,float right,float inset)
+    {
+        float margin=Math.Min(Math.Max(0,inset),Math.Max(0,(right-left)*0.5f));
+        return Math.Clamp(x,left+margin,right-margin);
+    }
+
     internal static bool EnergyWordEligible(int line,int owner,long start,long position)=>line==owner && start<=position;
     internal static float EnergyEase(float t)=>Smooth(t);
     internal static float EnergyHeadProgress(float elapsed,float duration)=>Math.Clamp(elapsed/Math.Max(1f,duration),0f,1f);
-    internal static readonly MelismaLyricAnimation[] MenuOrder=Enum.GetValues<MelismaLyricAnimation>().Where(x=>x!=MelismaLyricAnimation.Random).Append(MelismaLyricAnimation.Random).ToArray();
+    internal static readonly MelismaLyricAnimation[] MenuOrder=Enum.GetValues<MelismaLyricAnimation>().Where(x=>x!=MelismaLyricAnimation.Random).Prepend(MelismaLyricAnimation.Random).ToArray();
     internal static float EnergyTransition(float elapsed,float duration)=>
         Math.Clamp(elapsed/Math.Clamp(duration*0.78f,1f,180f),0f,1f);
     internal static float EnergyStretch(float t)=>MathF.Sin(MathF.PI*Math.Clamp(t,0f,1f))*0.85f;
