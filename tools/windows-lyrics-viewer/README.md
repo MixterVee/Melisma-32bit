@@ -1,3 +1,9 @@
+# Windows v0.6.37 — persistent energy trails
+
+Energy head follows the timed word progress; fixed-proportion flame and atomic cores, independent historical particles sampled over 440 ms, broader soft bounds, one group composite at 50%. Lightning branches vary locally, no full-screen flashes. Random is last in the display menu, preserving saved numeric IDs. Device visual and performance checks required.
+
+---
+
 # Windows v0.6.36 — continuous energy handoffs
 
 Energy overlays now use a shared playback-time trajectory across adjacent words. Stretch and settle in the same row, hold short gaps, crossfade wrapped rows, and fade longer gaps. Hierarchical branching lightning, additional flame turbulence and orbital detail. Normal lyric spacing and group opacity <=50% remain unchanged. Visual and performance tests required.
