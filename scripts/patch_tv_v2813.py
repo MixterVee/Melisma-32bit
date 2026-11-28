@@ -96,6 +96,15 @@ internal fun isEnergy(s: WordEffect): Boolean =
 
 internal fun energyWordEligible(line:Int,owner:Int,start:Long,position:Long):Boolean = line==owner && start<=position
 
+// Prefer the first unfinished highlighted unit, not the most recent onset.
+internal fun <T> highlightedUnitIndex(units:List<T>,position:Int,start:(T)->Int,end:(T)->Int):Int {
+    val active=units.indexOfFirst { LyricsAnim.stateOf(position,start(it),end(it)) == LyricsAnim.State.ACTIVE }
+    return if(active>=0) active else units.indexOfLast { start(it)<=position }
+}
+
+internal fun highlightUnitProgress(position:Int,start:Int,end:Int):Float =
+    LyricsAnim.progressOf(position,start,end)
+
 internal fun energyHeadProgress(elapsed: Float,duration: Float): Float =
     (elapsed/duration.coerceAtLeast(1f)).coerceIn(0f,1f)
 
@@ -138,7 +147,8 @@ edit("ui/lyrics/LyricsView.kt", [
     ("            renderer.animationStyle = settings.textAnimationStyle", """            renderer.animationStyle = settings.textAnimationStyle
             renderer.wordEffect = sharedWordEffectPicker.resolve(settings.wordEffect,
                 animationTrackKey ?: "unidentified")""", 1),
-    ("                renderer.draw(canvas.nativeCanvas, position, nanos)", """                renderer.wordEffect = sharedWordEffectPicker.resolve(settings.wordEffect,
+    ("                renderer.draw(canvas.nativeCanvas, position, nanos)", """                renderer.requestedWordEffect = settings.wordEffect
+                renderer.wordEffect = sharedWordEffectPicker.resolve(settings.wordEffect,
                     animationTrackKey ?: "unidentified")
                 renderer.draw(canvas.nativeCanvas, position, nanos)""", 1),
 ])
@@ -179,6 +189,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         }
         if (isEnergy(wordEffect) && layout.document.kind == LyricsKind.SYLLABLE &&
             !userScrolling) drawContinuousEnergy(canvas,positionMs)
+        else if(isEnergy(wordEffect)) energyDiagnostic(if(userScrolling)"user scrolling" else "word timing unavailable")
+        else energyDiagnostic("non-energy style")
     }''', 1),
     ("    private fun drawActiveUnit(", '''    // Same timed gradient and original glyph geometry, no layout/transport changes.
     private fun drawEffectUnit(
@@ -188,7 +200,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         val state = LyricsAnim.stateOf(positionMs, unit.startMs, unit.endMs)
         if (state != LyricsAnim.State.ACTIVE) unit.sweepStartedAt = 0L
         // Alternative word fill and markers share the authoritative playhead.
-        val progress = LyricsAnim.progressOf(positionMs, unit.startMs, unit.endMs)
+        val progress = highlightUnitProgress(positionMs, unit.startMs, unit.endMs)
         val gradient = when (state) {
             LyricsAnim.State.ACTIVE -> GRADIENT_START + 120f * progress
             LyricsAnim.State.NOT_SUNG -> GRADIENT_START
@@ -291,8 +303,17 @@ edit("ui/lyrics/LyricsRenderer.kt", [
 
     // Reconstruct the head and its residual trail from playback time.
     // No mutable particle simulation to reset at word/line changes or seeks.
+    var requestedWordEffect:WordEffect = WordEffect.ENLARGEMENT
+    private var lastEnergyDiagnostic = ""
+    private fun energyDiagnostic(reason:String,word:Int=-1) {
+        val key="$requestedWordEffect/$wordEffect/$reason"
+        if(key==lastEnergyDiagnostic)return
+        lastEnergyDiagnostic=key
+        android.util.Log.i("MelismaAnimation","selected=$requestedWordEffect resolved=$wordEffect line=$activeIndex word=$word status=$reason")
+    }
+
     private fun drawContinuousEnergy(canvas:Canvas,positionMs:Int) {
-        if(activeIndex<0 || activeIndex>=layout.lines.size)return
+        if(activeIndex<0 || activeIndex>=layout.lines.size){energyDiagnostic("awaiting active lyric");return}
         val pos=positionMs.toLong()
         val targets=ArrayList<EnergyTarget>()
         for(l in (activeIndex-3).coerceAtLeast(0)..activeIndex) {
@@ -307,19 +328,22 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             }
         }
         targets.sortWith(compareBy<EnergyTarget> { it.line.index }.thenBy { it.unit.startMs })
-        if(targets.isEmpty())return
+        if(targets.isEmpty()){energyDiagnostic("no word timing");return}
         fun sample(whenMs:Long,owner:Int):EnergySample? {
-            val k=targets.indexOfLast { energyWordEligible(it.line.index,owner,it.unit.startMs.toLong(),whenMs) }
+            val owned=targets.filter { it.line.index==owner }
+            val local=highlightedUnitIndex(owned,whenMs.toInt(),{it.unit.startMs},{it.unit.endMs})
+            val selected=owned.getOrNull(local) ?: return null
+            val k=targets.indexOf(selected)
             if(k<0)return null
             val to=targets[k]
             val next=targets.getOrNull(k+1)?.takeIf { it.line.index==owner }?.unit?.startMs?.toLong() ?: Long.MAX_VALUE
             val end=minOf(to.unit.endMs.toLong(),next).coerceAtLeast(to.unit.startMs.toLong()+1)
             val duration=(end-to.unit.startMs).coerceAtLeast(1).toFloat()
-            val p=energyHeadProgress((whenMs-to.unit.startMs).toFloat(),duration)
-            var fade=energyTail(whenMs,end,next)
+            val p=highlightUnitProgress(whenMs.toInt(),to.unit.startMs,to.unit.endMs)
+            var fade=if(owner==activeIndex && !to.line.isInterlude && whenMs<=to.line.endMs)1f else energyTail(whenMs,end,next)
             if(fade<=0f)return null
             var x=to.unit.x+to.unit.width*p
-            val speed=if(whenMs<end)to.unit.width/to.font.coerceAtLeast(1f)*1000f/duration else 0f
+            val speed=if(p<1f)to.unit.width/to.font.coerceAtLeast(1f)*1000f/(to.unit.endMs-to.unit.startMs).coerceAtLeast(1) else 0f
             val prior=targets.getOrNull(k-1)
             if(prior!=null && prior.line.index==to.line.index &&
                 abs(prior.unit.baseline-to.unit.baseline)<to.font*0.4f &&
@@ -327,10 +351,11 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 val t=effectEase((whenMs-to.unit.startMs)/(duration*0.35f).coerceIn(1f,70f))
                 val last=prior.unit.x+prior.unit.width
                 x=last+(x-last)*t
-            } else fade*=effectEase((whenMs-to.unit.startMs)/55f)
+            } else if(owner!=activeIndex)fade*=effectEase((whenMs-to.unit.startMs)/55f)
             return EnergySample(to,x,fade,speed,p)
         }
         val head=if(layout.lines[activeIndex].isInterlude)null else sample(pos,activeIndex)
+        energyDiagnostic(if(head!=null)"head ready" else if(layout.lines[activeIndex].isInterlude)"interlude" else "no active word geometry",head?.target?.let { it.line.units.indexOf(it.unit) } ?: -1)
         val gas=wordEffect==WordEffect.COLORFUL_GAS_CLOUD
         val count=if(gas)18 else 11
         val step=if(gas)65L else 40L
@@ -356,7 +381,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         }
         head?.let { include(it,if(gas)4.5f else 3.6f) }
         for((v,_) in particles)include(v,if(gas)3.3f else 2.1f)
-        if(!bounds.intersect(contentLeftPx,0f,contentLeftPx+layout.widthPx,viewportHeight))return
+        if(!bounds.intersect(contentLeftPx,0f,contentLeftPx+layout.widthPx,viewportHeight)){energyDiagnostic("outside viewport");return}
         if(bounds.width()<2f || bounds.height()<2f)return
         // All particles and the head share one layer; no accumulation above 50%.
         val layer=canvas.saveLayerAlpha(bounds.left,bounds.top,bounds.right,bounds.bottom,127)
@@ -459,8 +484,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 val a=phase*1.6f+k*2.39996f
                 val color=3+((phase*0.35f+10000f).toInt()+k)%5
                 puff(kotlin.math.cos(a)*spread*0.95f,kotlin.math.sin(a)*spread*0.45f-age*0.35f,
-                    spread*(0.83f+k%2*0.18f),spread*0.72f,color,k,
-                    fade*0.88f,a*40f)
+                    spread*(0.88f+k%2*0.25f),spread*(0.42f+0.12f*kotlin.math.sin(a*1.7f)),color,k,
+                    fade*0.88f,a*58f)
             }
         }
         fun stroke(c:Int,w:Float) {
@@ -532,10 +557,15 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 glow(0f,0f,0.48f,1,255)
                 glow(0f,0f,0.27f,2,255)
                 glow(0f,0f,0.12f,2,255)
+                for(tongue in 0..2){
+                    val phase=time*9f+tongue*2.1f
+                    val dx=kotlin.math.sin(phase)*0.18f
+                    puff(dx,-0.38f-tongue*0.18f,0.16f,0.42f,1,tongue,0.95f,kotlin.math.sin(phase)*25f)
+                }
                 for(j in 0..10) {
                     val t=(time*0.85f+j*0.091f)%1f
                     val dx=kotlin.math.sin(j*2.4f+time*3f)*t*0.34f
-                    glow(dx,-length*t,0.048f+0.035f*(1f-t),1,((1f-t)*240).toInt())
+                    glow(dx,-length*t,0.060f+0.045f*(1f-t),1,((1f-t)*255).toInt())
                 }
             }
             WordEffect.ELECTRICITY -> {
@@ -599,7 +629,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     val ex=(ax+half*jitter(500+b)*0.55f).coerceIn(-half,half)
                     val ey=sign*(0.30f+0.20f*abs(jitter(610+b)))
                     val branch=bolt(ax,ay,ex,ey,4,133+b*71,0.48f)
-                    channel(branch,(0.38f+0.34f*intensity)*(0.8f+0.2f*kotlin.math.sin(time*15f+b*2.3f)))
+                    channel(branch,(0.25f+0.32f*intensity)*(0.8f+0.2f*kotlin.math.sin(time*15f+b*2.3f)))
                     val tx=branch[16];val ty=branch[17]
                     channel(bolt(tx,ty,(tx+half*0.20f*jitter(710+b)).coerceIn(-half,half),
                         ty-sign*0.24f,3,881+b*19,0.46f),0.43f)
@@ -639,13 +669,13 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         energyPath.lineTo(kotlin.math.cos(b)*rx,kotlin.math.sin(b)*ry)
                         val depth=0.5f+0.5f*kotlin.math.sin(a)
                         stroke(tint(255,126,63,((100-k*5)*(0.45f+0.55f*depth)).toInt()),0.075f)
-                        stroke(tint(255,225,185,((245-k*12)*(0.45f+0.55f*depth)).toInt()),0.025f)
+                        stroke(tint(255,225,185,((185-k*9)*(0.35f+0.65f*depth)).toInt()),0.019f)
                     }
                     val ex=kotlin.math.cos(phase)*rx
                     val ey=kotlin.math.sin(phase)*ry
                     val depthScale=0.75f+0.35f*(0.5f+0.5f*kotlin.math.sin(phase))
                     glow(ex,ey,0.30f*depthScale,3,235)
-                    glow(ex,ey,0.115f*depthScale,2,255)
+                    glow(ex,ey,0.145f*depthScale,2,255)
                     canvas.restore()
                 }
                 for(j in 0..31) {
@@ -741,6 +771,12 @@ class WordEffectsTest {
         assertFalse(energyWordEligible(2,3,1950,2000))
         assertTrue(energyWordEligible(3,3,1900,2000))
         assertFalse(energyWordEligible(3,3,2100,2000))
+    }
+    @Test fun highlightCursorPrefersFirstUnfinishedUnit() {
+        val units=listOf(0 to 1000,500 to 1200)
+        assertEquals(0,highlightedUnitIndex(units,750,{it.first},{it.second}))
+        assertEquals(1,highlightedUnitIndex(units,1500,{it.first},{it.second}))
+        assertEquals(0.75f,highlightUnitProgress(750,0,1000),0.001f)
     }
     @Test fun energyHeadMovesAcrossSustainedWords() {
         assertEquals(0f,energyHeadProgress(0f,1000f),0.001f)
