@@ -1,3 +1,9 @@
+# Android v2.8.23 — Colorful gas cloud and textured particles
+
+Match Windows v0.6.38. Ten fixed choices and Random last. New multicolor cloud uses cached 64px fractal-density textures and persistent word-following trails. Fire uses textured flame and brighter embers, atomic orbits use depth-dependent brightness and textured particles, electrical channels have sharper cores and a backward bias. Group alpha remains <=50%. Visual quality and ARM32 performance require device testing.
+
+---
+
 # Android v2.8.22 — persistent energy trails
 
 Match Windows v0.6.37. Head follows word/syllable timing across its width; uniform scale for core, independent historical particles over 440ms, residual energy across row changes and gaps, expanded soft bounds and a single 127/255 group alpha. Random last without changing saved enum names. Actual visuals and ARM32 frame pacing need testing.
