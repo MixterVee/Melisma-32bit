@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.32";
+        Text = "Melisma Universal · Windows v0.6.33";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -3325,7 +3325,9 @@ internal sealed class LyricsCanvas : Control
                     var (travel,angle)=LyricAnimationMotion.FlameTravel(progress,duration,
                         (center.X-from)/Math.Max(1f,fontHeight));
                     DrawEnergyMarker(g,style,from+(center.X-from)*travel,
-                        ink.Top-fontHeight*0.12f,fontHeight,ink.Width,angle,positionMs,opacity);
+                        ink.Top-fontHeight*(style==MelismaLyricAnimation.AtomicField?0.62f:
+                            style==MelismaLyricAnimation.Electricity?0.27f:0.32f),
+                        fontHeight,ink.Width,angle,positionMs,opacity);
                     break;
                 }
                 case MelismaLyricAnimation.HighlightOnly:
@@ -3337,6 +3339,8 @@ internal sealed class LyricsCanvas : Control
         finally { g.Restore(saved); }
     }
 
+    // Shared visual design with Android: soft radial falloff instead of
+    // solid icons; branches, filaments and orbit traces above the glyphs.
     private static void DrawEnergyMarker(Graphics g, MelismaLyricAnimation style,
         float x,float y,float font,float width,float angle,long positionMs,float opacity)
     {
@@ -3346,99 +3350,156 @@ internal sealed class LyricsCanvas : Control
             g.TranslateTransform(x,y);
             g.ScaleTransform(font,font);
             float time=positionMs/1000f;
-            using var brush=new SolidBrush(Color.Transparent);
             using var pen=new Pen(Color.Transparent);
             using var path=new GraphicsPath();
             pen.StartCap=pen.EndCap=LineCap.Round;
             pen.LineJoin=LineJoin.Round;
             Color Tint(int r,int gr,int b,int a)=>Color.FromArgb(
                 Math.Clamp((int)(a*opacity),0,255),r,gr,b);
-            void Dot(float dx,float dy,float radius,Color color)
+            Color[] colors=[Color.FromArgb(255,89,24),Color.FromArgb(255,188,87),
+                Color.FromArgb(239,255,255),Color.FromArgb(37,157,255),Color.FromArgb(132,223,255)];
+            using var glowPath=new GraphicsPath();
+            glowPath.AddEllipse(-1f,-1f,2f,2f);
+            using var light=new PathGradientBrush(glowPath);
+            void Glow(float dx,float dy,float r,int kind,int a)
             {
-                brush.Color=color;
-                g.FillEllipse(brush,dx-radius,dy-radius,2*radius,2*radius);
+                if(r<=0 || a<=0)return;
+                Color c=colors[kind];
+                int alpha=Math.Clamp((int)(a*opacity),0,255);
+                light.ResetTransform();
+                light.ScaleTransform(r,r,MatrixOrder.Append);
+                light.TranslateTransform(dx,dy,MatrixOrder.Append);
+                light.InterpolationColors=new ColorBlend(4)
+                {
+                    Colors=[Color.FromArgb(0,c),Color.FromArgb(alpha*22/255,c),
+                        Color.FromArgb(alpha*114/255,c),Color.FromArgb(alpha,c)],
+                    Positions=[0f,0.43f,0.78f,1f]
+                };
+                g.FillEllipse(light,dx-r,dy-r,2*r,2*r);
             }
-            void Stroke(Color color,float w)
+            void Stroke(Color c,float w)
             {
-                pen.Color=color;pen.Width=w;g.DrawPath(pen,path);
+                pen.Color=c;pen.Width=w;g.DrawPath(pen,path);
+            }
+            float Ease(float t){t=Math.Clamp(t,0f,1f);return t*t*(3-2*t);}
+            float Noise(int seed)
+            {
+                unchecked
+                {
+                    uint v=(uint)seed*1664525u+1013904223u;
+                    v^=v>>16;v*=224682251u;v^=v>>13;
+                    return (v&65535u)/32767.5f-1f;
+                }
             }
             switch(style)
             {
                 case MelismaLyricAnimation.Fireball:
                 {
                     g.RotateTransform(angle);
-                    float length=0.65f+Math.Abs(angle)/85f*0.85f;
-                    Dot(0,0,0.30f,Tint(255,85,10,36));
-                    for(int layer=0;layer<3;layer++)
+                    float length=0.78f+Math.Abs(angle)/85f*1.10f;
+                    for(int k=17;k>=0;k--)
                     {
-                        float w=0.23f-layer*0.055f,l=length*(1-layer*0.24f);
-                        float wave=MathF.Sin(time*8+layer*1.4f)*0.10f;
-                        path.Reset();
-                        path.AddBezier(-w,0.04f,-w*2,-l*0.30f,wave-w,-l*0.65f,wave,-l);
-                        path.AddBezier(wave,-l,wave+w*0.6f,-l*0.68f,w*2,-l*0.22f,w,0.04f);
-                        path.AddBezier(w,0.04f,w*0.3f,0.30f,-w*0.3f,0.30f,-w,0.04f);
-                        path.CloseFigure();
-                        brush.Color=layer==0?Tint(235,52,12,150):layer==1?Tint(255,126,12,225):Tint(255,220,85,245);
-                        g.FillPath(brush,path);
+                        float t=k/17f;
+                        float wave=(MathF.Sin(t*8-time*8)+0.45f*MathF.Sin(t*19+time*5))*t*0.12f;
+                        float radius=(0.18f+0.14f*MathF.Sin(t*MathF.PI))*(1-t*0.65f);
+                        Glow(wave,-length*t,radius*1.55f,0,(int)(110*(1-t)));
+                        if(k%2==0)Glow(wave*0.7f,-length*t,radius*0.76f,1,(int)(135*(1-t)));
                     }
-                    Dot(0,0,0.14f,Tint(255,245,175,255));
-                    Dot(-0.035f,-0.02f,0.07f,Tint(255,255,255,255));
-                    for(int j=0;j<5;j++)
+                    var points=new PointF[13];
+                    for(int k=0;k<3;k++)
                     {
-                        float age=(time*0.9f+j*0.23f)%1f;
-                        Dot(MathF.Sin(j*2.4f+time*3)*age*0.32f,-length*age,
-                            0.035f*(1-age)+0.012f,Tint(255,145,35,(int)((1-age)*170)));
+                        for(int n=0;n<=12;n++)
+                        {
+                            float t=n/12f;
+                            points[n]=new PointF((k-1)*0.08f*t+
+                                MathF.Sin(t*13-time*7+k*2.1f)*t*0.15f,
+                                -length*t*(0.72f+k*0.12f));
+                        }
+                        path.Reset();path.AddLines(points);
+                        Stroke(Tint(255,126,30,36),0.065f);
+                        Stroke(Tint(255,215,135,64),0.012f);
+                    }
+                    Glow(0,0,0.38f,0,120);Glow(0,0,0.21f,1,195);Glow(0,0,0.085f,2,225);
+                    for(int k=0;k<7;k++)
+                    {
+                        float t=(time*0.85f+k*0.157f)%1f;
+                        Glow(MathF.Sin(k*2.4f+time*3)*t*0.34f,-length*t,
+                            0.034f+0.025f*(1-t),1,(int)((1-t)*150));
                     }
                     break;
                 }
                 case MelismaLyricAnimation.Electricity:
                 {
-                    float half=Math.Clamp(width/font*0.5f,0.35f,2.2f);
-                    var points=new PointF[11];
-                    for(int arc=0;arc<3;arc++)
+                    float half=Math.Clamp(width/font*0.65f,0.48f,2f);
+                    float tick=time*3.5f;int epoch=(int)MathF.Floor(tick);
+                    float blend=Ease(tick-epoch);
+                    float Jitter(int k){float n=Noise(epoch*131+k*37);return n+(Noise((epoch+1)*131+k*37)-n)*blend;}
+                    float PX(int k)=>-half+2*half*k/12f;
+                    float PY(int k)
                     {
-                        for(int j=0;j<=10;j++)
-                            points[j]=new PointF((j/10f*2-1)*half,
-                                -0.07f-arc*0.14f+MathF.Sin(j*2.8f+arc*2.1f+time*5)*0.17f);
-                        path.Reset();path.AddLines(points);
-                        Stroke(Tint(12,110,255,48),0.19f);
-                        Stroke(Tint(40,195,255,190),0.065f);
-                        Stroke(Tint(220,255,255,245),0.022f);
+                        float arch=MathF.Sin(k/12f*MathF.PI);
+                        return -0.07f-arch*0.28f-Jitter(k+40)*0.15f*arch;
                     }
-                    for(int j=0;j<6;j++)
+                    for(int k=0;k<5;k++)Glow(-half+k*half*0.5f,-0.08f,0.24f,3,32);
+                    var points=new PointF[13];
+                    for(int k=0;k<=12;k++)points[k]=new PointF(PX(k),PY(k));
+                    path.Reset();path.AddLines(points);
+                    Stroke(Tint(12,95,255,28),0.13f);
+                    Stroke(Tint(35,155,255,95),0.045f);
+                    Stroke(Tint(220,250,255,220),0.015f);
+                    for(int b=0;b<4;b++)
                     {
-                        float t=(time*0.8f+j/6f)%1f;
-                        Dot((j/5f*2-1)*half,-0.25f-t*0.45f,0.025f,Tint(95,210,255,(int)((1-t)*190)));
+                        int k=2+b*2;float x0=PX(k),y0=PY(k);
+                        float dx=(b%2==0?-1f:1f)*(0.17f+half*0.17f);
+                        float rise=0.23f+0.12f*(Jitter(k+65)+1f);
+                        path.Reset();path.AddLines(new PointF[]{new(x0,y0),
+                            new(x0+dx*0.45f,y0-rise*0.30f),
+                            new(x0+dx*0.25f,y0-rise*0.62f),new(x0+dx,y0-rise)});
+                        Stroke(Tint(36,139,255,72),0.038f);
+                        Stroke(Tint(205,245,255,145),0.009f);
+                        if(b%2==0)
+                        {
+                            path.Reset();path.AddLines(new PointF[]{new(x0+dx*0.25f,y0-rise*0.62f),
+                                new(x0-dx*0.18f,y0-rise*0.83f),new(x0-dx*0.35f,y0-rise*1.05f)});
+                            Stroke(Tint(110,206,255,95),0.008f);
+                        }
+                        Glow(x0+dx,y0-rise,0.057f,4,95);
                     }
+                    Glow(half,-0.07f,0.25f,3,125);Glow(half,-0.07f,0.067f,2,200);
                     break;
                 }
                 case MelismaLyricAnimation.AtomicField:
                 {
-                    Dot(0,0,0.45f,Tint(40,155,255,32));
-                    for(int j=0;j<6;j++)
+                    Glow(0,0,0.44f,3,135);
+                    for(int k=0;k<7;k++)
                     {
-                        float phase=j*MathF.PI/3;
-                        Dot(MathF.Cos(phase)*0.105f,MathF.Sin(phase)*0.105f,0.10f,
-                            j%2==0?Tint(255,155,85,230):Tint(85,185,255,240));
+                        float a=k*2.39996f+time*0.7f,r=0.045f+0.012f*k;
+                        Glow(MathF.Cos(a)*r,MathF.Sin(a)*r,0.105f,k%2==0?1:4,135);
                     }
-                    Dot(0,0,0.085f,Tint(230,250,255,255));
+                    Glow(0,0,0.12f,2,210);
                     for(int orbit=0;orbit<3;orbit++)
                     {
                         var rotation=g.Save();
-                        g.RotateTransform(orbit*60+time*15);
-                        pen.Color=Tint(255,167,92,155);pen.Width=0.026f;
-                        g.DrawEllipse(pen,-0.78f,-0.26f,1.56f,0.52f);
-                        float phase=time*(2.5f+orbit*0.65f)+orbit*2.1f;
-                        float ex=MathF.Cos(phase)*0.78f,ey=MathF.Sin(phase)*0.26f;
-                        Dot(ex,ey,0.12f,Tint(30,160,255,70));
-                        Dot(ex,ey,0.052f,Tint(210,250,255,255));
+                        g.RotateTransform(orbit*60+time*12);
+                        float rx=0.72f+orbit*0.045f,ry=0.20f+orbit*0.025f;
+                        float phase=time*(2.4f+orbit*0.6f)+orbit*2.1f;
+                        for(int k=0;k<12;k++)
+                        {
+                            float a=phase-k*0.22f,b=a-0.24f;
+                            path.Reset();path.AddLine(MathF.Cos(a)*rx,MathF.Sin(a)*ry,
+                                MathF.Cos(b)*rx,MathF.Sin(b)*ry);
+                            Stroke(Tint(255,126,63,32-k*2),0.045f);
+                            Stroke(Tint(255,205,155,135-k*10),0.012f);
+                        }
+                        float ex=MathF.Cos(phase)*rx,ey=MathF.Sin(phase)*ry;
+                        Glow(ex,ey,0.17f,3,130);Glow(ex,ey,0.065f,2,210);
                         g.Restore(rotation);
                     }
-                    for(int j=0;j<7;j++)
+                    for(int k=0;k<12;k++)
                     {
-                        float phase=time*0.65f+j*2.4f;
-                        Dot(MathF.Cos(phase)*(0.95f+j*0.07f),MathF.Sin(phase)*0.45f,
-                            0.025f,Tint(100,190,255,120));
+                        float phase=time*(0.45f+k*0.025f)+k*2.39996f;
+                        Glow(MathF.Cos(phase)*(0.65f+k*0.035f),
+                            MathF.Sin(phase)*(0.20f+k*0.022f),0.035f+k%3*0.014f,4,65+k%4*20);
                     }
                     break;
                 }
