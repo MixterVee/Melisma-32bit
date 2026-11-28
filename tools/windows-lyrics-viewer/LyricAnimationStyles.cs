@@ -85,6 +85,8 @@ internal static class LyricAnimationMotion
     internal static bool IsEnergy(MelismaLyricAnimation s) =>
         s is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField;
     internal static float EnergyEase(float t)=>Smooth(t);
+    internal static float EnergyHeadProgress(float elapsed,float duration)=>Math.Clamp(elapsed/Math.Max(1f,duration),0f,1f);
+    internal static readonly MelismaLyricAnimation[] MenuOrder=Enum.GetValues<MelismaLyricAnimation>().Where(x=>x!=MelismaLyricAnimation.Random).Append(MelismaLyricAnimation.Random).ToArray();
     internal static float EnergyTransition(float elapsed,float duration)=>
         Math.Clamp(elapsed/Math.Clamp(duration*0.78f,1f,180f),0f,1f);
     internal static float EnergyStretch(float t)=>MathF.Sin(MathF.PI*Math.Clamp(t,0f,1f))*0.85f;
