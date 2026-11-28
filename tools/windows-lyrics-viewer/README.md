@@ -1,3 +1,9 @@
+# Windows v0.6.45 — white-hot sparks
+
+Sparkles uses a neutral white core and white-hot new particles, cooling to warm colors late in life. Fireworks have brighter points and curved two-segment trails. Smoke wisps are narrower and more turbulent; Outlined has a stronger contour. Warped and playback timing unchanged. Shared particle opacity cap remains 50%. Visual quality and device performance require testing.
+
+---
+
 # Windows v0.6.44 — fifteen animation styles
 
 Warped deforms original row glyph paths around the highlight without reflow; Outlined traces sung glyph contours; Smoke emits neutral textured wisps without a hot core. Sparkles and Fireworks have denser irregular sprays and varied lengths/brightness. Random first and saved IDs retained; particle overlays share 50% alpha. Text effects use vector glyphs, whose alignment and rendering performance need device testing.
