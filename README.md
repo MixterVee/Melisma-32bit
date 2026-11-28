@@ -1,3 +1,9 @@
+# Android v2.8.19 — separate energy-effect lane
+
+Fireball, Electricity and Atomic field reserve an animation lane above each timed lyric row. The lane is fixed for the selected effect and all effect pixels are clipped inside it. Includes wrapped rows and preserves actual glyph positions relative to their text box, ruby and translations. Other styles retain existing spacing. More vertical space is intentional; verify appearance on device.
+
+---
+
 # Android v2.8.18 — translucent cinematic energy effects
 
 Fireball, Electricity and Atomic field now sit above actual glyph ascent with separate clearances. Cached radial-gradient light, translucent turbulent plume, thin lightning filaments and fading orbit streaks replace solid shapes. Preserve real playhead timing and other effects; visual quality and ARM32 frame pacing require device testing.
