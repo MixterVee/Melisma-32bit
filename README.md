@@ -1,3 +1,9 @@
+# Android v2.8.26 — independent overlapping vocal effects
+
+Use the original renderer's per-line activity intervals instead of only the scroll focus index. Up to two vocal heads and independent trails, including backing-role lines. Secondary effects are smaller and subtler; all heads and trails are composited in one 50% layer. Preserve source timings, layout, smooth interludes and Random. Startup activation remains under investigation; device performance and real overlap testing required.
+
+---
+
 # Android v2.8.25 — shared highlight progress
 
 Energy heads use the same timed unit state and progress as the lyric fill; prefer first unfinished highlighted unit on overlap and retain the last unit during a still-active line. Log selected/resolved effect and render/skip reason under MelismaAnimation, without per-frame logging. Refine cloud wisps, fire tongues, lightning and electron depth. Startup failure not reproduced, device testing required.

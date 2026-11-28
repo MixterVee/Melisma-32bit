@@ -95,6 +95,8 @@ internal fun isEnergy(s: WordEffect): Boolean =
     s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD || s == WordEffect.COLORFUL_GAS_CLOUD
 
 internal fun energyWordEligible(line:Int,owner:Int,start:Long,position:Long):Boolean = line==owner && start<=position
+internal fun vocalActiveAt(position:Long,start:Long,end:Long):Boolean =
+    end>start && position>=start && position<=end
 
 // Prefer the first unfinished highlighted unit, not the most recent onset.
 internal fun <T> highlightedUnitIndex(units:List<T>,position:Int,start:(T)->Int,end:(T)->Int):Int {
@@ -315,10 +317,25 @@ edit("ui/lyrics/LyricsRenderer.kt", [
     private fun drawContinuousEnergy(canvas:Canvas,positionMs:Int) {
         if(activeIndex<0 || activeIndex>=layout.lines.size){energyDiagnostic("awaiting active lyric");return}
         val pos=positionMs.toLong()
+        val gas=wordEffect==WordEffect.COLORFUL_GAS_CLOUD
+        val count=if(gas)18 else 11
+        val step=if(gas)65L else 40L
+        val candidates=layout.lines.filter { line ->
+            !line.isInterlude && line.units.isNotEmpty() &&
+                line.startMs.toLong()<=pos &&
+                line.endMs.toLong()>=pos-(count+1)*step &&
+                line.top-scrollY+line.height>=-layout.metrics.lineHeightPx &&
+                line.top-scrollY<=viewportHeight+layout.metrics.lineHeightPx
+        }
+        // Scroll focus is not vocal ownership. The original lyric renderer
+        // lights each independent time interval, including backing vocals.
+        fun ownersAt(whenMs:Long):List<LineLayout> =
+            candidates.filter { vocalActiveAt(whenMs,it.startMs.toLong(),it.endMs.toLong()) }
+                .sortedWith(compareBy<LineLayout> { it.role==LineRole.BACKGROUND }
+                    .thenByDescending { it.startMs }).take(2)
+        val currentOwners=ownersAt(pos)
         val targets=ArrayList<EnergyTarget>()
-        for(l in (activeIndex-3).coerceAtLeast(0)..activeIndex) {
-            val line=layout.lines[l]
-            if(line.isInterlude || line.role==LineRole.BACKGROUND)continue
+        for(line in candidates) {
             val font=layout.metrics.fontSizeFor(line.role)
             val source=layout.metrics.paintFor(line.role)
             for(u in line.units) {
@@ -340,7 +357,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             val end=minOf(to.unit.endMs.toLong(),next).coerceAtLeast(to.unit.startMs.toLong()+1)
             val duration=(end-to.unit.startMs).coerceAtLeast(1).toFloat()
             val p=highlightUnitProgress(whenMs.toInt(),to.unit.startMs,to.unit.endMs)
-            var fade=if(owner==activeIndex && !to.line.isInterlude && whenMs<=to.line.endMs)1f else energyTail(whenMs,end,next)
+            var fade=if(vocalActiveAt(whenMs,to.line.startMs.toLong(),to.line.endMs.toLong()))1f else energyTail(whenMs,end,next)
             if(fade<=0f)return null
             var x=to.unit.x+to.unit.width*p
             val speed=if(p<1f)to.unit.width/to.font.coerceAtLeast(1f)*1000f/(to.unit.endMs-to.unit.startMs).coerceAtLeast(1) else 0f
@@ -351,27 +368,28 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 val t=effectEase((whenMs-to.unit.startMs)/(duration*0.35f).coerceIn(1f,70f))
                 val last=prior.unit.x+prior.unit.width
                 x=last+(x-last)*t
-            } else if(owner!=activeIndex)fade*=effectEase((whenMs-to.unit.startMs)/55f)
+            } else if(to.line.role==LineRole.BACKGROUND)fade*=0.65f+0.35f*effectEase((whenMs-to.unit.startMs)/55f)
             return EnergySample(to,x,fade,speed,p)
         }
-        val head=if(layout.lines[activeIndex].isInterlude)null else sample(pos,activeIndex)
-        energyDiagnostic(if(head!=null)"head ready" else if(layout.lines[activeIndex].isInterlude)"interlude" else "no active word geometry",head?.target?.let { it.line.units.indexOf(it.unit) } ?: -1)
-        val gas=wordEffect==WordEffect.COLORFUL_GAS_CLOUD
-        val count=if(gas)18 else 11
-        val step=if(gas)65L else 40L
-        val particles=ArrayList<Pair<EnergySample,Float>>(count)
+        val heads=currentOwners.mapNotNull { sample(pos,it.index) }
+        energyDiagnostic(if(heads.isNotEmpty())"heads ready ${heads.size}/${currentOwners.size}" else if(currentOwners.isEmpty())"interlude or no active vocal" else "no active word geometry",
+            heads.firstOrNull()?.target?.let { it.line.units.indexOf(it.unit) } ?: -1)
+        val particles=ArrayList<Pair<EnergySample,Float>>(count*2)
         for(n in count downTo 1) {
             val age=n*step
             val whenMs=pos-age
-            var owner=activeIndex
-            while(owner>0 && layout.lines[owner].startMs>whenMs)owner--
-            if(layout.lines[owner].startMs>whenMs || layout.lines[owner].isInterlude)continue
-            sample(whenMs,owner)?.let {
-                particles.add(it.copy(alpha=it.alpha*(if(owner==activeIndex)1f else 0.48f)) to
-                    age.toFloat()/((count+1)*step).toFloat())
+            for(owner in ownersAt(whenMs)) {
+                sample(whenMs,owner.index)?.let {
+                    val current=currentOwners.any { line -> line.index==owner.index }
+                    particles.add(it.copy(alpha=it.alpha*(if(current)1f else 0.48f)) to
+                        age.toFloat()/((count+1)*step).toFloat())
+                }
             }
         }
-        if(head==null && particles.isEmpty())return
+        if(heads.isEmpty() && particles.isEmpty())return
+        fun secondary(v:EnergySample):Boolean =
+            v.target.line.role==LineRole.BACKGROUND ||
+                (currentOwners.size>1 && v.target.line.index==currentOwners[1].index)
         val bounds=android.graphics.RectF()
         fun include(v:EnergySample,extent:Float) {
             val f=v.target.font.coerceAtLeast(1f)
@@ -379,7 +397,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             val y=v.target.y
             bounds.union(x-f*extent,y-f*3.0f,x+f*extent,y+f*2.6f)
         }
-        head?.let { include(it,if(gas)4.5f else 3.6f) }
+        for(head in heads)include(head,if(gas)4.5f else 3.6f)
         for((v,_) in particles)include(v,if(gas)3.3f else 2.1f)
         if(!bounds.intersect(contentLeftPx,0f,contentLeftPx+layout.widthPx,viewportHeight)){energyDiagnostic("outside viewport");return}
         if(bounds.width()<2f || bounds.height()<2f)return
@@ -388,14 +406,17 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         try {
             canvas.clipRect(bounds)
             for((v,age) in particles) {
-                drawEnergyAt(canvas,contentLeftPx+v.x,v.target.y,v.target.font,
-                    0f,0f,positionMs,v.alpha,trailAge=age)
+                drawEnergyAt(canvas,contentLeftPx+v.x,v.target.y,
+                    v.target.font*(if(secondary(v))0.78f else 1f),
+                    0f,0f,positionMs,v.alpha*(if(secondary(v))0.65f else 1f),trailAge=age)
             }
-            if(head!=null && head.alpha>0f) {
-                val font=head.target.font.coerceAtLeast(1f)
+            for(head in heads) {
+                if(head.alpha<=0f)continue
+                val font=(head.target.font*(if(secondary(head))0.78f else 1f)).coerceAtLeast(1f)
                 val angle=-kotlin.math.atan(head.speed/4f)*180f/Math.PI.toFloat()
                 drawEnergyAt(canvas,contentLeftPx+head.x,head.target.y,font,font*2f,
-                    angle,positionMs,head.alpha,intensity=0.60f+0.40f*head.progress)
+                    angle,positionMs,head.alpha*(if(secondary(head))0.65f else 1f),
+                    intensity=0.60f+0.40f*head.progress)
             }
         } finally {canvas.restoreToCount(layer)}
     }
@@ -771,6 +792,12 @@ class WordEffectsTest {
         assertFalse(energyWordEligible(2,3,1950,2000))
         assertTrue(energyWordEligible(3,3,1900,2000))
         assertFalse(energyWordEligible(3,3,2100,2000))
+    }
+    @Test fun overlappingVocalIntervalsRemainIndependent() {
+        assertTrue(vocalActiveAt(1200,100,1800))
+        assertTrue(vocalActiveAt(1200,900,2100))
+        assertFalse(vocalActiveAt(1801,100,1800))
+        assertFalse(vocalActiveAt(1200,900,900))
     }
     @Test fun highlightCursorPrefersFirstUnfinishedUnit() {
         val units=listOf(0 to 1000,500 to 1200)
