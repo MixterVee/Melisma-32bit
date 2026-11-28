@@ -1,3 +1,9 @@
+# Android v2.8.28 — Sparkles and Fireworks
+
+Match Windows v0.6.43: warm moving sparkler ignition and detached multicolor fireworks with varied shapes and falling trails. Fixed emission times sampled from lyric playback; independent overlapping vocal owners, shared 50% group opacity, Random first and previous saved settings retained. Actual TV rendering/performance require testing.
+
+---
+
 # Android v2.8.27 — Random first and overlapping vocal refinements
 
 Match Windows v0.6.42. Random first, saved enum names unchanged. Secondary effects 80% intensity and 78% size; electric/fire cores bounded to timed words, brighter embers/electrons and more cloud swirl. Explicit texture preparation and bounded local animation-startup.log in app-private files, plus logcat. Native remembered layout already includes the lyric document as a key. Real playback and first-launch testing required.
