@@ -1,3 +1,9 @@
+# Android v2.8.22 — persistent energy trails
+
+Match Windows v0.6.37. Head follows word/syllable timing across its width; uniform scale for core, independent historical particles over 440ms, residual energy across row changes and gaps, expanded soft bounds and a single 127/255 group alpha. Random last without changing saved enum names. Actual visuals and ARM32 frame pacing need testing.
+
+---
+
 # Android v2.8.21 — continuous energy handoffs
 
 Match Windows v0.6.36: playback-time overlay trajectory, stretch from previous to current word, hold through short gaps, crossfade at row wrap, fade longer gaps. Hierarchical branching lightning, more flame turbulence and orbital detail. Retain 50% maximum group opacity and normal lyric spacing. Actual visual quality and ARM32 performance require device testing.
