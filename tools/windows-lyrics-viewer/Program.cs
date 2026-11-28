@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.41";
+        Text = "Melisma Universal · Windows v0.6.42";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -562,6 +562,7 @@ internal sealed class LyricsController : Form
             $"Windows media timeline: {(_windowsTimelineValid ? "Available" : "Not published")}\n" +
             $"Active lyric: {active}\n" +
             $"Animation: {_preview.AnimationDiagnostic}\n" +
+            "Startup history: %LOCALAPPDATA%\\MelismaUniversal\\WindowsLyricsViewer\\animation-startup.log\n" +
             $"Artwork: {_artworkStatus}\n\n" +
             "If the position is unavailable, check Foobar2000 → " +
             "Preferences → Components for 'Melisma Foobar2000 Bridge' " +
@@ -2029,10 +2030,23 @@ internal sealed class LyricsCanvas : Control
     private readonly List<TextLayout> _planned = new();
     private Bitmap? _energySurface;
     internal string AnimationDiagnostic { get; private set; } = "Waiting for first paint";
+    private string _lastAnimationLogState="";
+    private int _animationLogEvents;
+    private void LogAnimationState(LyricFrame frame,string status)
+    {
+        if(!_controllerPreview || _animationLogEvents>=120)return;
+        var style=_display.ResolveAnimation(frame.TrackEpoch);
+        string key=$"{_display.AnimationStyle}/{style}/{status}/{frame.Lines.Count}/{EnergyTextures.IsValueCreated}";
+        if(key==_lastAnimationLogState)return;
+        _lastAnimationLogState=key;
+        _animationLogEvents++;
+        MelismaDisplaySettings.LogAnimation($"selected={_display.AnimationStyle} resolved={style} lines={frame.Lines.Count} texturesReady={EnergyTextures.IsValueCreated} status={status}; {AnimationDiagnostic}");
+    }
     private LyricAnimationMotion.HighlightCursor HighlightCursor(LrcLine line,long pos) =>
         LyricAnimationMotion.HighlightAt(line.Words ?? Array.Empty<LrcWord>(),pos,_display.SmoothWordFill,
             w=>w.AtMs,w=>w.EndMs,w=>w.Text.Length);
     private readonly List<string> _plannedTexts = new();
+    private readonly List<LrcLine> _plannedTimings = new();
     private float[] _lineCenters = [];
     private float[] _interludeCenters = [];
     private InterludeSpan? _dotGap;
@@ -2072,6 +2086,11 @@ internal sealed class LyricsCanvas : Control
         _display = display;
         _idleBackground = idleBackground;
         _controllerPreview = controllerPreview;
+        if(controllerPreview && (LyricAnimationMotion.IsEnergy(display.AnimationStyle) || display.AnimationStyle==MelismaLyricAnimation.Random))
+        {
+            _=EnergyTextures.Value;
+            MelismaDisplaySettings.LogAnimation("energy textures initialized at canvas creation");
+        }
         // Paint background, art and lyrics together in a single buffered
         // frame. Separate background erases can cause a brief visible flash,
         // especially in the smaller controller preview.
@@ -2139,6 +2158,7 @@ internal sealed class LyricsCanvas : Control
         if (frame.Lines.Count == 0)
         {
             AnimationDiagnostic=$"Selected: {_display.AnimationStyle}; waiting for timed lyrics";
+            LogAnimationState(frame,"waiting for timed lyrics");
             ClearPlan();
             _lastActive = int.MinValue;
             _transitionFrom = -1;
@@ -2248,6 +2268,7 @@ internal sealed class LyricsCanvas : Control
         }
 
         var style = _display.ResolveAnimation(frame.TrackEpoch);
+        if(LyricAnimationMotion.IsEnergy(style)) _=EnergyTextures.Value;
         var vocalOwners=inGap?Array.Empty<int>():VocalOwners(frame,frame.LyricPositionMs,active);
         AnimationDiagnostic=$"Selected: {_display.AnimationStyle}; resolved: {style}; line: {active+1}; {(inGap?"interlude":"painting")}";
         for (int index = 0; index < _planned.Count; index++)
@@ -2333,6 +2354,7 @@ internal sealed class LyricsCanvas : Control
             DrawSoapBubbles(g, frame, anchor, reveal);
         if (LyricAnimationMotion.IsEnergy(style))
             DrawContinuousEnergy(g,frame,active,anchor,reveal,style,inGap,vocalOwners);
+        LogAnimationState(frame,AnimationDiagnostic.Contains("rendered")?"rendered":AnimationDiagnostic.Contains("no usable")?"no usable word geometry":AnimationDiagnostic.Contains("no word timing")?"no word timing":inGap?"interlude":AnimationDiagnostic.Contains("outside viewport")?"outside viewport":"paint");
         g.Restore(textClip);
         DrawSourceCredit(g, frame);
         DrawIdleTakeover(g);
@@ -2800,6 +2822,7 @@ internal sealed class LyricsCanvas : Control
         foreach (var layout in _planned) layout.Dispose();
         _planned.Clear();
         _plannedTexts.Clear();
+        _plannedTimings.Clear();
         _lineCenters = [];
         _plannedWidth = -1;
         _plannedPoints = -1;
@@ -2824,7 +2847,8 @@ internal sealed class LyricsCanvas : Control
         {
             for (int i = 0; i < frame.Lines.Count; i++)
             {
-                if (_plannedTexts[i] == frame.Lines[i].Text) continue;
+                if (_plannedTexts[i] == frame.Lines[i].Text &&
+                    ReferenceEquals(_plannedTimings[i],frame.Lines[i])) continue;
                 changed = true;
                 break;
             }
@@ -2853,6 +2877,7 @@ internal sealed class LyricsCanvas : Control
             _planned.Add(MakeLayout(g, lyric.Text, preferredPoints,
                 true, availableWidth * 0.96f));
             _plannedTexts.Add(lyric.Text);
+            _plannedTimings.Add(lyric);
 
             // Android Lyrics.withInterludes inserts a real dot row BEFORE
             // each vocal that follows >=3s without vocals. Reserve its
@@ -3467,7 +3492,7 @@ internal sealed class LyricsCanvas : Control
             {
                 float y=p.target.Ink.Top+p.target.Ink.Height/2-bounds.Top;
                 DrawEnergyMarker(lg,style,p.x-bounds.Left,y,p.target.Font*(p.target.Line==active?1f:0.78f),0,0,pos,
-                    p.alpha*(p.target.Line==active?1f:0.65f),trailAge:p.age);
+                    p.alpha*(p.target.Line==active?1f:0.80f),trailAge:p.age);
             }
             foreach(var v in heads)
             {
@@ -3475,7 +3500,15 @@ internal sealed class LyricsCanvas : Control
                 float f=Math.Max(1,v.target.Font*(v.target.Line==active?1f:0.78f));
                 float angle=-MathF.Atan(v.speed/4f)*180f/MathF.PI;
                 float y=v.target.Ink.Top+v.target.Ink.Height/2-bounds.Top;
-                DrawEnergyMarker(lg,style,v.x-bounds.Left,y,f,f*2.0f,angle,pos,v.alpha*(v.target.Line==active?1f:0.65f),
+                float x=v.x,w=f*2f;
+                if(style==MelismaLyricAnimation.Electricity)
+                {
+                    w=Math.Min(w,v.target.Ink.Width);
+                    x=LyricAnimationMotion.EnergyHeadX(x-w*0.25f,v.target.Ink.Left,v.target.Ink.Right,w*0.5f);
+                }
+                else if(style==MelismaLyricAnimation.Fireball)
+                    x=LyricAnimationMotion.EnergyHeadX(x,v.target.Ink.Left,v.target.Ink.Right,f*0.25f);
+                DrawEnergyMarker(lg,style,x-bounds.Left,y,f,w,angle,pos,v.alpha*(v.target.Line==active?1f:0.80f),
                     intensity:0.60f+0.40f*v.progress);
             }
         }
@@ -3593,7 +3626,7 @@ internal sealed class LyricsCanvas : Control
                 float spread=0.85f+age*1.20f;
                 for(int k=0;k<5;k++)
                 {
-                    float a=phase*1.6f+k*2.39996f;
+                    float a=phase*1.6f+k*2.39996f+0.34f*MathF.Sin(phase*2.2f+k);
                     int color=3+((int)(phase*0.35f+10000)+k)%5;
                     Puff(MathF.Cos(a)*spread*0.95f,MathF.Sin(a)*spread*0.45f-age*0.35f,
                         spread*(0.88f+k%2*0.25f),spread*(0.42f+0.12f*MathF.Sin(a*1.7f)),color,k,
@@ -3672,21 +3705,20 @@ internal sealed class LyricsCanvas : Control
                     Puff(0,-0.23f,0.23f,0.62f,1,2,1f,0); Glow(0,0,0.48f,1,255);Glow(0,0,0.27f,2,255);Glow(0,0,0.12f,2,255);
                     for(int tongue=0;tongue<3;tongue++){
                         float phase=time*9+tongue*2.1f;
-                        float dx=MathF.Sin(phase)*0.18f;
+                        float dx=MathF.Sin(phase)*0.21f;
                         Puff(dx,-0.38f-tongue*0.18f,0.16f,0.42f,1,tongue,0.95f,MathF.Sin(phase)*25);
                     }
                     for(int k=0;k<11;k++)
                     {
                         float t=(time*0.85f+k*0.091f)%1f;
                         Glow(MathF.Sin(k*2.4f+time*3)*t*0.34f,-length*t,
-                            0.060f+0.045f*(1-t),1,(int)((1-t)*255));
+                            0.070f+0.050f*(1-t),k%3==0?2:1,(int)((1-t)*255));
                     }
                     break;
                 }
                 case MelismaLyricAnimation.Electricity:
                 {
-                    float half=Math.Clamp(width/font*0.54f,0.30f,7f);
-                    g.TranslateTransform(-half*0.65f,0);
+                    float half=Math.Clamp(width/font*0.46f,0.06f,7f);
                     float tick=time*9f;int epoch=(int)MathF.Floor(tick);
                     float blend=Ease(tick-epoch);
                     float Jitter(int k)
@@ -3776,7 +3808,7 @@ internal sealed class LyricsCanvas : Control
                         }
                         float ex=MathF.Cos(phase)*rx,ey=MathF.Sin(phase)*ry;
                         float depthScale=0.75f+0.35f*(0.5f+0.5f*MathF.Sin(phase));
-                        Glow(ex,ey,0.30f*depthScale,3,235);Glow(ex,ey,0.145f*depthScale,2,255);
+                        Glow(ex,ey,0.30f*depthScale,3,235);Glow(ex,ey,0.165f*depthScale,2,255);
                         g.Restore(rotation);
                     }
                     for(int k=0;k<32;k++)

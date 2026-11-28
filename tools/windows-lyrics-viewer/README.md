@@ -1,3 +1,9 @@
+# Windows v0.6.42 — Random first and overlapping vocal refinements
+
+Random is the first menu item, existing saved values unchanged. Secondary heads/trails at 80% intensity and 78% size. Keep electric/fire cores within measured word bounds while leaving fading trails free. Warm cached textures for a saved energy/Random selection, rebuild layout when timed line objects change, and record bounded local startup diagnostics (animation-startup.log). Refine cloud swirl, embers and electrons. Existing nested TTML backing spans remain excluded. Actual first-launch and playback testing required.
+
+---
+
 # Windows v0.6.41 — overlapping vocals
 
 Independent lyric highlight and energy heads for up to two overlapping separately timed lines. Scroll focus remains unchanged; secondary effect is smaller and subtler. All heads and residual trails share one 50% composite. Requires explicit word end timing for secondary vocals; existing TTML parser still excludes nested background-role spans, so those do not appear in Windows yet. No invented overlap for onset-only lyrics. Startup issue remains under investigation; visual and performance tests required.

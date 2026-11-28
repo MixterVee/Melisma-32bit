@@ -33,15 +33,15 @@ internal static class LyricAnimationTests
         check(LyricAnimationMotion.EnergyTail(1050,1000,1100)==1 &&
             LyricAnimationMotion.EnergyTail(1200,1000,2000)==0,
             "Short gaps keep energy alive; long gaps fade");
-        check(LyricAnimationMotion.MenuOrder[^1]==MelismaLyricAnimation.Random &&
+        check(LyricAnimationMotion.MenuOrder[0]==MelismaLyricAnimation.Random &&
             (int)MelismaLyricAnimation.Random==5 && LyricAnimationMotion.MenuOrder.Distinct().Count()==11,
-            "Random last in menu; persisted enum identity unchanged");
+            "Random first in menu; persisted enum identity unchanged");
         check(LyricAnimationMotion.EnergyHeadProgress(0,1000)==0 &&
             LyricAnimationMotion.EnergyHeadProgress(750,1000)==0.75f &&
             LyricAnimationMotion.EnergyHeadProgress(1500,1000)==1,
             "Energy head advances throughout sustained word");
         check(LyricAnimationMotion.IsEnergy(MelismaLyricAnimation.ColorfulGasCloud) &&
-            LyricAnimationMotion.MenuOrder[^2]==MelismaLyricAnimation.ColorfulGasCloud &&
+            LyricAnimationMotion.MenuOrder[^1]==MelismaLyricAnimation.ColorfulGasCloud &&
             (int)MelismaLyricAnimation.AtomicField==9,
             "New gas effect uses continuous motion and preserves saved style IDs");
         check(!LyricAnimationMotion.EnergyWordEligible(2,3,1950,2000) &&
@@ -66,6 +66,10 @@ internal static class LyricAnimationTests
         check(!LyricAnimationMotion.ExplicitVocalAt(vocalA,1800,w=>w.Start,w=>w.End) &&
             !LyricAnimationMotion.ExplicitVocalAt(onsetOnly,1200,w=>w.Start,w=>w.End),
             "Expired and onset-only words do not create secondary voices");
+        check(LyricAnimationMotion.EnergyHeadX(0,10,50,8)==18 &&
+            LyricAnimationMotion.EnergyHeadX(60,10,50,8)==42 &&
+            LyricAnimationMotion.EnergyHeadX(10,10,14,8)==12,
+            "Energy core is bounded even for short words");
         var random = new RandomLyricAnimation(_ => 0);
         var first = random.Resolve(MelismaLyricAnimation.Random, 10);
         check(first == random.Resolve(MelismaLyricAnimation.Random, 10), "Random stable across frames/displays/seeks");

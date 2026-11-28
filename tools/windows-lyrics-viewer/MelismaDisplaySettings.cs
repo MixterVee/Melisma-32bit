@@ -66,11 +66,29 @@ internal sealed class MelismaDisplaySettings
         _ => "Segoe UI"
     };
 
+    private static readonly object AnimationLogGate=new();
+    internal static void LogAnimation(string message)
+    {
+        try
+        {
+            lock(AnimationLogGate)
+            {
+                var folder=Path.GetDirectoryName(PathOnDisk)!;
+                Directory.CreateDirectory(folder);
+                var path=Path.Combine(folder,"animation-startup.log");
+                if(File.Exists(path) && new FileInfo(path).Length>128*1024)
+                    File.Move(path,path+".previous",true);
+                File.AppendAllText(path,$"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
+            }
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { }
+    }
+
     public static MelismaDisplaySettings Load()
     {
         try
         {
-            if (!File.Exists(PathOnDisk)) return new();
+            if (!File.Exists(PathOnDisk)) { LogAnimation("launch: no saved display preferences; defaults"); return new(); }
             string json = File.ReadAllText(PathOnDisk);
             var settings = JsonSerializer.Deserialize<MelismaDisplaySettings>(
                 json, Json) ?? new();
@@ -95,6 +113,7 @@ internal sealed class MelismaDisplaySettings
             if (!Enum.IsDefined(settings.Font)) settings.Font = MelismaLyricsFont.System;
             if (!Enum.IsDefined(settings.AnimationStyle))
                 settings.AnimationStyle = MelismaLyricAnimation.AndroidEnlargement;
+            LogAnimation($"launch: loaded saved animation={settings.AnimationStyle}");
             return settings;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException
@@ -102,6 +121,7 @@ internal sealed class MelismaDisplaySettings
         {
             // A corrupt or inaccessible optional settings file must never
             // interfere with the Foobar bridge or lyrics playback.
+            LogAnimation($"launch: settings load failed ({ex.GetType().Name}); defaults");
             return new();
         }
     }
@@ -114,6 +134,7 @@ internal sealed class MelismaDisplaySettings
             var temp = PathOnDisk + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(this, Json));
             File.Move(temp, PathOnDisk, true);
+            LogAnimation($"preferences saved: animation={AnimationStyle}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -214,8 +235,8 @@ internal sealed class MelismaDisplaySettingsForm : Form
         Toggle(lyrics, "Smooth word fill (real timestamps)", settings.SmoothWordFill,
             value => settings.SmoothWordFill = value);
         Choice(lyrics, "Animation style",
-            ["Android-style enlargement", "Bouncing ball", "Underline",
-             "Glow", "Highlight only (no motion)", "Soap bubbles", "Fireball", "Electricity", "Atomic field", "Colorful gas cloud", "Random (each song)"],
+            ["Random (each song)", "Android-style enlargement", "Bouncing ball", "Underline",
+             "Glow", "Highlight only (no motion)", "Soap bubbles", "Fireball", "Electricity", "Atomic field", "Colorful gas cloud"],
             Array.IndexOf(LyricAnimationMotion.MenuOrder,settings.AnimationStyle), i =>
             {
                 settings.AnimationStyle = LyricAnimationMotion.MenuOrder[i];
