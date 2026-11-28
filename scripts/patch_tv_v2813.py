@@ -23,6 +23,9 @@ edit("settings/SettingsStore.kt", [
     HIGHLIGHT_ONLY("Highlight only"),
     RANDOM("Random"),
     SOAP_BUBBLES("Soap bubbles"),
+    FIREBALL("Fireball"),
+    ELECTRICITY("Electricity"),
+    ATOMIC_FIELD("Atomic field"),
 }
 
 enum class TextAnimationStyle(''', 1),
@@ -63,7 +66,8 @@ internal class WordEffectPicker(private val next: (Int) -> Int = { Random.nextIn
     private var key: String? = null
     private var selected = WordEffect.ENLARGEMENT
     private val pool = listOf(WordEffect.ENLARGEMENT, WordEffect.BOUNCING_BALL,
-        WordEffect.UNDERLINE, WordEffect.GLOW, WordEffect.SOAP_BUBBLES)
+        WordEffect.UNDERLINE, WordEffect.GLOW, WordEffect.SOAP_BUBBLES,
+        WordEffect.FIREBALL, WordEffect.ELECTRICITY, WordEffect.ATOMIC_FIELD)
 
     fun resolve(setting: WordEffect, track: String): WordEffect {
         if (setting != WordEffect.RANDOM) return setting
@@ -77,6 +81,14 @@ internal class WordEffectPicker(private val next: (Int) -> Int = { Random.nextIn
 }
 
 internal val sharedWordEffectPicker = WordEffectPicker()
+
+internal fun flameTravel(progress: Float, durationMs: Float, distanceInFonts: Float): Pair<Float, Float> {
+    val travelMs = (durationMs * 0.65f).coerceIn(1f, 300f)
+    val t = (progress * durationMs / travelMs).coerceIn(0f, 1f)
+    val speed = distanceInFonts * 1000f / travelMs * 6f * t * (1f - t)
+    val angle = -kotlin.math.atan(speed / 4f) * 180f / Math.PI.toFloat()
+    return effectEase(t) to angle.coerceIn(-85f, 85f)
+}
 
 internal const val BUBBLE_LIFETIME_MS = 1800
 internal const val MAX_VISIBLE_BUBBLES = 18
@@ -232,9 +244,134 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         }
     }
 
+    private val energyPath = android.graphics.Path()
+
+    private fun drawEnergyMarker(canvas: Canvas, line: LineLayout, font: Float,
+                                 positionMs: Int, opacity: Float) {
+        val i = line.units.indexOfFirst {
+            LyricsAnim.stateOf(positionMs, it.startMs, it.endMs) == LyricsAnim.State.ACTIVE
+        }
+        if (i < 0) return
+        val u = line.units[i]
+        val p = LyricsAnim.progressOf(positionMs, u.startMs, u.endMs)
+        val prev = line.units.getOrNull(i - 1)
+        val from = if (prev != null && abs(prev.baseline - u.baseline) < font * 0.5f &&
+            u.startMs - prev.endMs < 300) prev.centerX else u.centerX
+        val (travel, angle) = flameTravel(p, (u.endMs-u.startMs).coerceAtLeast(1).toFloat(),
+            (u.centerX-from)/font.coerceAtLeast(1f))
+        val x = from + (u.centerX-from)*travel
+        val y = u.baseline-font*1.02f
+        val time = positionMs / 1000f
+        canvas.save()
+        canvas.translate(x,y)
+        canvas.scale(font,font)
+        paint.reset()
+        paint.isAntiAlias = true
+        fun tint(r:Int,g:Int,b:Int,a:Int):Int =
+            Color.argb((a*opacity).toInt().coerceIn(0,255),r,g,b)
+        fun dot(x:Float,y:Float,r:Float,c:Int) {
+            paint.style=Paint.Style.FILL
+            paint.color=c
+            canvas.drawCircle(x,y,r,paint)
+        }
+        fun stroke(c:Int,w:Float) {
+            paint.style=Paint.Style.STROKE
+            paint.strokeWidth=w
+            paint.strokeCap=Paint.Cap.ROUND
+            paint.strokeJoin=Paint.Join.ROUND
+            paint.color=c
+            canvas.drawPath(energyPath,paint)
+        }
+        when(wordEffect) {
+            WordEffect.FIREBALL -> {
+                canvas.rotate(angle)
+                val lean = abs(angle)/85f
+                val length = 0.65f+lean*0.85f
+                dot(0f,0f,0.30f,tint(255,85,10,36))
+                for (layer in 0..2) {
+                    val width = 0.23f-layer*0.055f
+                    val l = length*(1f-layer*0.24f)
+                    val wave = kotlin.math.sin(time*8f+layer*1.4f)*0.10f
+                    energyPath.reset()
+                    energyPath.moveTo(-width,0.04f)
+                    energyPath.cubicTo(-width*2,-l*0.30f, wave-width,-l*0.65f,wave,-l)
+                    energyPath.cubicTo(wave+width*0.6f,-l*0.68f,width*2,-l*0.22f,width,0.04f)
+                    energyPath.quadTo(0f,0.30f,-width,0.04f)
+                    energyPath.close()
+                    paint.style=Paint.Style.FILL
+                    paint.color=when(layer){0->tint(235,52,12,150);1->tint(255,126,12,225);else->tint(255,220,85,245)}
+                    canvas.drawPath(energyPath,paint)
+                }
+                dot(0f,0f,0.14f,tint(255,245,175,255))
+                dot(-0.035f,-0.02f,0.07f,tint(255,255,255,255))
+                for(j in 0..4) {
+                    val age=((time*0.9f+j*0.23f)%1f)
+                    val dx=kotlin.math.sin(j*2.4f+time*3f)*age*0.32f
+                    dot(dx,-length*age,0.035f*(1f-age)+0.012f,tint(255,145,35,((1f-age)*170).toInt()))
+                }
+            }
+            WordEffect.ELECTRICITY -> {
+                val half=(u.width/font*0.5f).coerceIn(0.35f,2.2f)
+                for (arc in 0..2) {
+                    energyPath.reset()
+                    for (j in 0..10) {
+                        val t=j/10f
+                        val xx=(t*2f-1f)*half
+                        val yy=-0.07f-arc*0.14f+
+                            kotlin.math.sin(j*2.8f+arc*2.1f+time*5f)*0.17f
+                        if(j==0) energyPath.moveTo(xx,yy) else energyPath.lineTo(xx,yy)
+                    }
+                    stroke(tint(12,110,255,48),0.19f)
+                    stroke(tint(40,195,255,190),0.065f)
+                    stroke(tint(220,255,255,245),0.022f)
+                }
+                for(j in 0..5) {
+                    val t=(time*0.8f+j/6f)%1f
+                    val xx=(j/5f*2f-1f)*half
+                    dot(xx,-0.25f-t*0.45f,0.025f,tint(95,210,255,((1f-t)*190).toInt()))
+                }
+            }
+            WordEffect.ATOMIC_FIELD -> {
+                dot(0f,0f,0.45f,tint(40,155,255,32))
+                for(j in 0..5) {
+                    val a=j*Math.PI.toFloat()/3f
+                    dot(kotlin.math.cos(a)*0.105f,kotlin.math.sin(a)*0.105f,0.10f,
+                        if(j%2==0)tint(255,155,85,230) else tint(85,185,255,240))
+                }
+                dot(0f,0f,0.085f,tint(230,250,255,255))
+                for(orbit in 0..2) {
+                    canvas.save()
+                    canvas.rotate(orbit*60f+time*15f)
+                    paint.style=Paint.Style.STROKE
+                    paint.strokeWidth=0.026f
+                    paint.color=tint(255,167,92,155)
+                    canvas.drawOval(-0.78f,-0.26f,0.78f,0.26f,paint)
+                    val phase=time*(2.5f+orbit*0.65f)+orbit*2.1f
+                    val ex=kotlin.math.cos(phase)*0.78f
+                    val ey=kotlin.math.sin(phase)*0.26f
+                    dot(ex,ey,0.12f,tint(30,160,255,70))
+                    dot(ex,ey,0.052f,tint(210,250,255,255))
+                    canvas.restore()
+                }
+                for(j in 0..6) {
+                    val phase=time*0.65f+j*2.4f
+                    dot(kotlin.math.cos(phase)*(0.95f+j*0.07f),
+                        kotlin.math.sin(phase)*0.45f,0.025f,tint(100,190,255,120))
+                }
+            }
+            else -> {}
+        }
+        canvas.restore()
+    }
+
     private fun drawWordMarker(
         canvas: Canvas, line: LineLayout, fontSize: Float, positionMs: Int, opacity: Float,
     ) {
+        if (wordEffect == WordEffect.FIREBALL || wordEffect == WordEffect.ELECTRICITY ||
+            wordEffect == WordEffect.ATOMIC_FIELD) {
+            drawEnergyMarker(canvas, line, fontSize, positionMs, opacity)
+            return
+        }
         if (wordEffect != WordEffect.BOUNCING_BALL && wordEffect != WordEffect.UNDERLINE) return
         val i = line.units.indexOfFirst {
             LyricsAnim.stateOf(positionMs, it.startMs, it.endMs) == LyricsAnim.State.ACTIVE
@@ -295,9 +432,17 @@ class WordEffectsTest {
         assertEquals(18, MAX_VISIBLE_BUBBLES)
     }
     @Test fun randomIncludesBubbles() {
-        val picker = WordEffectPicker { it - 1 }
+        val picker = WordEffectPicker { 4 }
         assertEquals(WordEffect.SOAP_BUBBLES, picker.resolve(WordEffect.RANDOM, "one"))
         assertNotEquals(WordEffect.SOAP_BUBBLES, picker.resolve(WordEffect.RANDOM, "two"))
+        val atomic = WordEffectPicker { it - 1 }
+        assertEquals(WordEffect.ATOMIC_FIELD, atomic.resolve(WordEffect.RANDOM, "one"))
+    }
+    @Test fun fireballTiltTracksSpeedAndRestsUpright() {
+        assertEquals(0f, flameTravel(0.2f, 500f, 0f).second, 0.001f)
+        assertEquals(0f, flameTravel(1f, 500f, 3f).second, 0.001f)
+        assertTrue(kotlin.math.abs(flameTravel(0.3f,120f,3f).second) >
+            kotlin.math.abs(flameTravel(0.3f,500f,3f).second))
     }
     @Test fun motionClamped() {
         assertEquals(0f, effectEase(-1f), 0.001f)
