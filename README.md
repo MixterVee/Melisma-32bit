@@ -1,3 +1,9 @@
+# Android v2.8.18 — translucent cinematic energy effects
+
+Fireball, Electricity and Atomic field now sit above actual glyph ascent with separate clearances. Cached radial-gradient light, translucent turbulent plume, thin lightning filaments and fading orbit streaks replace solid shapes. Preserve real playhead timing and other effects; visual quality and ARM32 frame pacing require device testing.
+
+---
+
 # Android v2.8.17 — Fireball, Electricity and Atomic field
 
 Three native playhead-driven word effects, also in Random. Fireball travels between adjacent same-row word centers and tilts based on normalized movement speed, settling upright. Electricity uses localized cyan paths with continuous movement, no full-screen flashes. Atomic field is a stylized nucleus with rotating orbital paths and moving electrons. These are real-time vector approximations of the concept artwork, not baked images. Preserve all prior effects, timing and interludes. Test on ARM32/64 devices.
