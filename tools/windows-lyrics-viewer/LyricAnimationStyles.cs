@@ -82,6 +82,20 @@ internal static class LyricAnimationMotion
         return (Smooth(t),Math.Clamp(-MathF.Atan(speed/4f)*180f/MathF.PI,-85f,85f));
     }
 
+    internal static bool IsEnergy(MelismaLyricAnimation s) =>
+        s is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField;
+    internal static float EnergyEase(float t)=>Smooth(t);
+    internal static float EnergyTransition(float elapsed,float duration)=>
+        Math.Clamp(elapsed/Math.Clamp(duration*0.78f,1f,180f),0f,1f);
+    internal static float EnergyStretch(float t)=>MathF.Sin(MathF.PI*Math.Clamp(t,0f,1f))*0.85f;
+    internal static float EnergyAngle(float t,float duration,float distanceInFonts)
+    {
+        float speed=distanceInFonts*1000f/Math.Clamp(duration*0.78f,1f,180f)*6f*t*(1-t);
+        return Math.Clamp(-MathF.Atan(speed/4f)*180f/MathF.PI,-85f,85f);
+    }
+    internal static float EnergyTail(long pos,long end,long next)=>
+        pos<=end || (next>=end && next-end<=180) ? 1f : 1f-Smooth((pos-end)/140f);
+
     internal const int BubbleLifetimeMs = 1800;
     internal const int MaxVisibleBubbles = 18;
     internal static float BubbleAge(long position, long birth)

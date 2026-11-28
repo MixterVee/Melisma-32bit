@@ -1,3 +1,9 @@
+# Windows v0.6.36 — continuous energy handoffs
+
+Energy overlays now use a shared playback-time trajectory across adjacent words. Stretch and settle in the same row, hold short gaps, crossfade wrapped rows, and fade longer gaps. Hierarchical branching lightning, additional flame turbulence and orbital detail. Normal lyric spacing and group opacity <=50% remain unchanged. Visual and performance tests required.
+
+---
+
 # Windows v0.6.35 — translucent on-word energy overlays
 
 Remove the extra animation lane; draw the three energy effects over the current sung word. Render the full group to a bounded alpha bitmap and composite once at <=50% opacity, preserve normal spacing. Enhanced branching lightning and brighter detailed fire and orbital particles. Device visual/performance testing needed.
