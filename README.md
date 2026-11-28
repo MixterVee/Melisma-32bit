@@ -1,3 +1,9 @@
+# Android v2.8.27 — Random first and overlapping vocal refinements
+
+Match Windows v0.6.42. Random first, saved enum names unchanged. Secondary effects 80% intensity and 78% size; electric/fire cores bounded to timed words, brighter embers/electrons and more cloud swirl. Explicit texture preparation and bounded local animation-startup.log in app-private files, plus logcat. Native remembered layout already includes the lyric document as a key. Real playback and first-launch testing required.
+
+---
+
 # Android v2.8.26 — independent overlapping vocal effects
 
 Use the original renderer's per-line activity intervals instead of only the scroll focus index. Up to two vocal heads and independent trails, including backing-role lines. Secondary effects are smaller and subtler; all heads and trails are composited in one 50% layer. Preserve source timings, layout, smooth interludes and Random. Startup activation remains under investigation; device performance and real overlap testing required.
