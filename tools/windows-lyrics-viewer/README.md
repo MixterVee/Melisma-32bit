@@ -1,6 +1,6 @@
-# Windows v0.6.34 — dedicated energy-effect lane
+# Windows v0.6.35 — translucent on-word energy overlays
 
-Fireball, Electricity and Atomic field get a reserved 0.9-em-height animation band above every wrapped row, with explicit clip bounds. Draw actual lyric glyphs below it, and keep the band constant for the selected song/effect. Other animation styles retain their original spacing. More vertical room is intentional; real visual testing needed.
+Remove the extra animation lane; draw the three energy effects over the current sung word. Render the full group to a bounded alpha bitmap and composite once at <=50% opacity, preserve normal spacing. Enhanced branching lightning and brighter detailed fire and orbital particles. Device visual/performance testing needed.
 
 ---
 
