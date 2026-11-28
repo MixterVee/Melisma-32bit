@@ -12,7 +12,10 @@ internal enum MelismaLyricAnimation
     Glow,
     HighlightOnly,
     Random,
-    SoapBubbles
+    SoapBubbles,
+    Fireball,
+    Electricity,
+    AtomicField
 }
 
 internal sealed class RandomLyricAnimation
@@ -30,7 +33,8 @@ internal sealed class RandomLyricAnimation
         {
             MelismaLyricAnimation[] pool = [MelismaLyricAnimation.AndroidEnlargement,
                 MelismaLyricAnimation.BouncingBall, MelismaLyricAnimation.Underline,
-                MelismaLyricAnimation.Glow, MelismaLyricAnimation.SoapBubbles];
+                MelismaLyricAnimation.Glow, MelismaLyricAnimation.SoapBubbles,
+                MelismaLyricAnimation.Fireball, MelismaLyricAnimation.Electricity, MelismaLyricAnimation.AtomicField];
             if (_epoch.HasValue) pool = pool.Where(x => x != _selected).ToArray();
             _selected = pool[_next(pool.Length)];
             _epoch = epoch;
@@ -69,6 +73,14 @@ internal static class LyricAnimationMotion
     // A glow grows and recedes around its original word. No re-layout.
     internal static float Glow(float progress) =>
         0.32f + 0.68f * BallLift(progress);
+
+    internal static (float Travel,float Angle) FlameTravel(float progress,float durationMs,float distanceInFonts)
+    {
+        float travelMs=Math.Clamp(durationMs*0.65f,1f,300f);
+        float t=Math.Clamp(progress*durationMs/travelMs,0f,1f);
+        float speed=distanceInFonts*1000f/travelMs*6f*t*(1f-t);
+        return (Smooth(t),Math.Clamp(-MathF.Atan(speed/4f)*180f/MathF.PI,-85f,85f));
+    }
 
     internal const int BubbleLifetimeMs = 1800;
     internal const int MaxVisibleBubbles = 18;

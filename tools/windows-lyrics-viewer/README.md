@@ -1,3 +1,9 @@
+# Windows v0.6.32 — Fireball, Electricity and Atomic field
+
+Three matching live vector effects from Android v2.8.17, included in Random. Flame tilt follows normalized word movement; electricity is localized with smooth changing paths, no full-screen flashing; atomic field uses stylized orbit paths and moving particles. No audio or lyric timestamp changes. Real device rendering and performance need testing. Concept artwork is inspiration, not an exact asset.
+
+---
+
 # Windows v0.6.31 — smooth interlude and Soap bubbles parity
 
 Same 2-second approach to next lyric as Android v2.8.16, center by 120ms before vocals. Center dot row in Lyrics mode. Add bounded playhead-derived Soap bubbles and include in Random. Word fill no longer waits for line scroll. Retain audio casting and all existing effects. Real playback/visual validation required.
