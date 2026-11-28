@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.45";
+        Text = "Melisma Universal · Windows v0.6.46";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -3687,14 +3687,26 @@ internal sealed class LyricsCanvas : Control
                 {
                     // The moving ignition point stays small. The detached
                     // particles below own their birth position and lifetime.
-                    Glow(0,0,firework?0.24f:0.46f,2,firework?180:255);
-                    Glow(0,0,firework?0.075f:0.22f,2,255);
-                    using(var core=new SolidBrush(Tint(255,255,255,255)))
-                        g.FillEllipse(core,-0.075f,-0.075f,0.15f,0.15f);
-                    if(!firework)
+                    if(firework)
                     {
-                        SparkStroke(-0.17f,0,0.17f,0,Color.White,0.95f,0.022f);
-                        SparkStroke(0,-0.17f,0,0.17f,Color.White,0.95f,0.022f);
+                        Glow(0,0,0.24f,2,180);
+                        Glow(0,0,0.075f,2,255);
+                        using var core=new SolidBrush(Tint(255,255,255,255));
+                        g.FillEllipse(core,-0.075f,-0.075f,0.15f,0.15f);
+                    }
+                    else
+                    {
+                        // Local white-hot nucleus, with a compact halo rather
+                        // than a diffuse gray patch. The enclosing composite
+                        // still caps total opacity at 50 percent.
+                        Glow(0,0,0.50f,2,155);
+                        Glow(0,0,0.30f,2,255);
+                        SparkStroke(-0.29f,0,0.29f,0,Color.White,0.98f,0.034f);
+                        SparkStroke(0,-0.25f,0,0.25f,Color.White,0.98f,0.030f);
+                        SparkStroke(-0.16f,-0.16f,0.16f,0.16f,Color.White,0.90f,0.025f);
+                        SparkStroke(-0.16f,0.16f,0.16f,-0.16f,Color.White,0.90f,0.025f);
+                        using var core=new SolidBrush(Tint(255,255,255,255));
+                        g.FillEllipse(core,-0.145f,-0.145f,0.29f,0.29f);
                     }
                     return;
                 }
