@@ -5,10 +5,10 @@ internal static class LyricAnimationTests
     internal static void Run(Action<bool, string> check)
     {
         check((int)MelismaLyricAnimation.AndroidEnlargement == 0 &&
-            Enum.GetValues<MelismaLyricAnimation>().Length == 13,
-            "Existing Android enlargement stays default with thirteen animation choices");
-        check(Enum.GetValues<MelismaLyricAnimation>().Distinct().Count() == 13,
-            "All thirteen saved animation styles are distinct");
+            Enum.GetValues<MelismaLyricAnimation>().Length == 16,
+            "Existing Android enlargement stays default with sixteen animation choices");
+        check(Enum.GetValues<MelismaLyricAnimation>().Distinct().Count() == 16,
+            "All sixteen saved animation styles are distinct");
         var bubbleRandom = new RandomLyricAnimation(n => 4);
         check(bubbleRandom.Resolve(MelismaLyricAnimation.Random,1)==MelismaLyricAnimation.SoapBubbles &&
             bubbleRandom.Resolve(MelismaLyricAnimation.Random,2)!=MelismaLyricAnimation.SoapBubbles,
@@ -18,8 +18,8 @@ internal static class LyricAnimationTests
             LyricAnimationMotion.BubbleAge(2800,1000)==-1f,
             "Bubbles are playhead-timed and expire");
         var atomic = new RandomLyricAnimation(n => n-1);
-        check(atomic.Resolve(MelismaLyricAnimation.Random,1)==MelismaLyricAnimation.Fireworks,
-            "Random includes Fireworks");
+        check(atomic.Resolve(MelismaLyricAnimation.Random,1)==MelismaLyricAnimation.Outlined,
+            "Random includes Outlined");
         check(Math.Abs(LyricAnimationMotion.FlameTravel(0.2f,500f,0f).Angle)<0.001f &&
             Math.Abs(LyricAnimationMotion.FlameTravel(1f,500f,3f).Angle)<0.001f &&
             Math.Abs(LyricAnimationMotion.FlameTravel(0.3f,120f,3f).Angle)>
@@ -34,14 +34,14 @@ internal static class LyricAnimationTests
             LyricAnimationMotion.EnergyTail(1200,1000,2000)==0,
             "Short gaps keep energy alive; long gaps fade");
         check(LyricAnimationMotion.MenuOrder[0]==MelismaLyricAnimation.Random &&
-            (int)MelismaLyricAnimation.Random==5 && LyricAnimationMotion.MenuOrder.Distinct().Count()==13,
+            (int)MelismaLyricAnimation.Random==5 && LyricAnimationMotion.MenuOrder.Distinct().Count()==16,
             "Random first in menu; persisted enum identity unchanged");
         check(LyricAnimationMotion.EnergyHeadProgress(0,1000)==0 &&
             LyricAnimationMotion.EnergyHeadProgress(750,1000)==0.75f &&
             LyricAnimationMotion.EnergyHeadProgress(1500,1000)==1,
             "Energy head advances throughout sustained word");
         check(LyricAnimationMotion.IsEnergy(MelismaLyricAnimation.ColorfulGasCloud) &&
-            LyricAnimationMotion.MenuOrder[^3]==MelismaLyricAnimation.ColorfulGasCloud &&
+            LyricAnimationMotion.MenuOrder[^6]==MelismaLyricAnimation.ColorfulGasCloud &&
             (int)MelismaLyricAnimation.AtomicField==9,
             "New gas effect uses continuous motion and preserves saved style IDs");
         check(!LyricAnimationMotion.EnergyWordEligible(2,3,1950,2000) &&
@@ -73,7 +73,7 @@ internal static class LyricAnimationTests
         check(LyricAnimationMotion.IsEnergy(MelismaLyricAnimation.Sparkles) &&
             LyricAnimationMotion.IsEnergy(MelismaLyricAnimation.Fireworks) &&
             (int)MelismaLyricAnimation.ColorfulGasCloud==10 &&
-            LyricAnimationMotion.MenuOrder[^1]==MelismaLyricAnimation.Fireworks,
+            LyricAnimationMotion.MenuOrder[^4]==MelismaLyricAnimation.Fireworks,
             "Sparkles and Fireworks extend menu without changing saved IDs");
         check(LyricAnimationMotion.ParticleBirth(1010,40,0)==1000 &&
             LyricAnimationMotion.ParticleBirth(1039,40,0)==1000 &&
@@ -81,6 +81,12 @@ internal static class LyricAnimationTests
             LyricAnimationMotion.ParticleAge(1250,1000,500)==0.5f &&
             LyricAnimationMotion.ParticleFade(1f)==0f,
             "Stable playhead emission and particle expiry");
+        check(LyricAnimationMotion.IsEnergy(MelismaLyricAnimation.Smoke) &&
+            LyricAnimationMotion.MenuOrder[^1]==MelismaLyricAnimation.Outlined &&
+            (int)MelismaLyricAnimation.Fireworks==12 &&
+            LyricAnimationMotion.WarpScale(0,0)>1.3f &&
+            Math.Abs(LyricAnimationMotion.WarpScale(4,0)-1)<0.001f,
+            "New styles preserve old IDs; warp is localized");
         var random = new RandomLyricAnimation(_ => 0);
         var first = random.Resolve(MelismaLyricAnimation.Random, 10);
         check(first == random.Resolve(MelismaLyricAnimation.Random, 10), "Random stable across frames/displays/seeks");

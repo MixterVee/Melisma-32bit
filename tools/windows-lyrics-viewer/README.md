@@ -1,3 +1,9 @@
+# Windows v0.6.44 — fifteen animation styles
+
+Warped deforms original row glyph paths around the highlight without reflow; Outlined traces sung glyph contours; Smoke emits neutral textured wisps without a hot core. Sparkles and Fireworks have denser irregular sprays and varied lengths/brightness. Random first and saved IDs retained; particle overlays share 50% alpha. Text effects use vector glyphs, whose alignment and rendering performance need device testing.
+
+---
+
 # Windows v0.6.43 — Sparkles and Fireworks
 
 Two new playhead-timed effects: Sparkles has a continuous warm sparkler core and radial streaks; Fireworks has detached multicolor burst events with radial, ring, flattened starburst and cascading shapes. Fixed-time emissions retain independent birth locations, fade through word transitions, and support overlapping vocal owners. Shared 50% opacity, Random first, unchanged persisted style IDs. Real playback and rendering performance require testing.
