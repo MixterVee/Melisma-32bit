@@ -1,3 +1,9 @@
+# Android v2.8.25 — shared highlight progress
+
+Energy heads use the same timed unit state and progress as the lyric fill; prefer first unfinished highlighted unit on overlap and retain the last unit during a still-active line. Log selected/resolved effect and render/skip reason under MelismaAnimation, without per-frame logging. Refine cloud wisps, fire tongues, lightning and electron depth. Startup failure not reproduced, device testing required.
+
+---
+
 # Android v2.8.24 — active-line energy ownership
 
 Match Windows v0.6.39. Leading effects only target the current line; residual particles use historical line ownership and fade on prior lines. No head on interlude. Read selected animation during drawing, rather than relying solely on SideEffect. Expanded longer-lived gas cloud, brighter fire core, denser atomic particles, stronger lightning. Startup root cause not proven; device visuals and performance need testing.
