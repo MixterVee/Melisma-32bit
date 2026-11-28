@@ -85,6 +85,23 @@ internal static class LyricAnimationMotion
 
     internal static bool IsEnergy(MelismaLyricAnimation s) =>
         s is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField or MelismaLyricAnimation.ColorfulGasCloud;
+    // Both the cyan fill and the energy head consume this exact cursor.
+    internal readonly record struct HighlightCursor(int Word,float Progress,float Characters);
+    internal static HighlightCursor HighlightAt<T>(IReadOnlyList<T> words,long pos,bool smooth,
+        Func<T,long> start,Func<T,long> end,Func<T,int> length)
+    {
+        int current=-1;float p=0,chars=0;
+        for(int i=0;i<words.Count;i++)
+        {
+            T w=words[i];long at=start(w),until=end(w);
+            if(pos<at)break;
+            current=i;
+            p=smooth && until>at?Math.Clamp((pos-at)/(float)(until-at),0,1):1;
+            chars+=length(w)*p;
+            if(p<1)break;
+        }
+        return new(current,p,chars);
+    }
     internal static bool EnergyWordEligible(int line,int owner,long start,long position)=>line==owner && start<=position;
     internal static float EnergyEase(float t)=>Smooth(t);
     internal static float EnergyHeadProgress(float elapsed,float duration)=>Math.Clamp(elapsed/Math.Max(1f,duration),0f,1f);

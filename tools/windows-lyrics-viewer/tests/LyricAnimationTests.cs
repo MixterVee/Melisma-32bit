@@ -48,6 +48,15 @@ internal static class LyricAnimationTests
             LyricAnimationMotion.EnergyWordEligible(3,3,1900,2000) &&
             !LyricAnimationMotion.EnergyWordEligible(3,3,2100,2000),
             "Energy head cannot retarget an older or future lyric even with overlapping timestamps");
+        var overlap=new[]{(Start:0L,End:1000L,Len:4),(Start:500L,End:1200L,Len:4)};
+        var cursor=LyricAnimationMotion.HighlightAt(overlap,750,true,w=>w.Start,w=>w.End,w=>w.Len);
+        check(cursor.Word==0 && cursor.Progress==0.75f && cursor.Characters==3f,
+            "Overlapping word follows same first unfinished word as cyan fill");
+        var hold=LyricAnimationMotion.HighlightAt(overlap,1500,true,w=>w.Start,w=>w.End,w=>w.Len);
+        check(hold.Word==1 && hold.Progress==1 && hold.Characters==8,
+            "Completed highlight retains final cursor");
+        var snap=LyricAnimationMotion.HighlightAt(overlap,750,false,w=>w.Start,w=>w.End,w=>w.Len);
+        check(snap.Word==1 && snap.Characters==8,"Onset-only fill and cursor agree");
         var random = new RandomLyricAnimation(_ => 0);
         var first = random.Resolve(MelismaLyricAnimation.Random, 10);
         check(first == random.Resolve(MelismaLyricAnimation.Random, 10), "Random stable across frames/displays/seeks");
