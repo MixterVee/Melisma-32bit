@@ -5,11 +5,11 @@ internal static class LyricAnimationTests
     internal static void Run(Action<bool, string> check)
     {
         check((int)MelismaLyricAnimation.AndroidEnlargement == 0 &&
-            Enum.GetValues<MelismaLyricAnimation>().Length == 7,
-            "Existing Android enlargement stays default with seven animation choices");
-        check(Enum.GetValues<MelismaLyricAnimation>().Distinct().Count() == 7,
-            "All seven saved animation styles are distinct");
-        var bubbleRandom = new RandomLyricAnimation(n => n - 1);
+            Enum.GetValues<MelismaLyricAnimation>().Length == 10,
+            "Existing Android enlargement stays default with ten animation choices");
+        check(Enum.GetValues<MelismaLyricAnimation>().Distinct().Count() == 10,
+            "All ten saved animation styles are distinct");
+        var bubbleRandom = new RandomLyricAnimation(n => 4);
         check(bubbleRandom.Resolve(MelismaLyricAnimation.Random,1)==MelismaLyricAnimation.SoapBubbles &&
             bubbleRandom.Resolve(MelismaLyricAnimation.Random,2)!=MelismaLyricAnimation.SoapBubbles,
             "Random includes bubbles without immediate repeats");
@@ -17,6 +17,14 @@ internal static class LyricAnimationTests
             LyricAnimationMotion.BubbleAge(1900,1000)==0.5f &&
             LyricAnimationMotion.BubbleAge(2800,1000)==-1f,
             "Bubbles are playhead-timed and expire");
+        var atomic = new RandomLyricAnimation(n => n-1);
+        check(atomic.Resolve(MelismaLyricAnimation.Random,1)==MelismaLyricAnimation.AtomicField,
+            "Random includes Atomic field");
+        check(Math.Abs(LyricAnimationMotion.FlameTravel(0.2f,500f,0f).Angle)<0.001f &&
+            Math.Abs(LyricAnimationMotion.FlameTravel(1f,500f,3f).Angle)<0.001f &&
+            Math.Abs(LyricAnimationMotion.FlameTravel(0.3f,120f,3f).Angle)>
+            Math.Abs(LyricAnimationMotion.FlameTravel(0.3f,500f,3f).Angle),
+            "Flame tilts more for faster motion and rests upright");
         var random = new RandomLyricAnimation(_ => 0);
         var first = random.Resolve(MelismaLyricAnimation.Random, 10);
         check(first == random.Resolve(MelismaLyricAnimation.Random, 10), "Random stable across frames/displays/seeks");
