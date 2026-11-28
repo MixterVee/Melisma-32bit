@@ -524,6 +524,57 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     intensity=0.60f+0.40f*head.progress)
             }
         } finally {canvas.restoreToCount(layer)}
+        // Only Sparkles receives an extra local halo layer. 50% over the
+        // original 50% is at most 75%, even with two simultaneous vocals.
+        // The tiny ignition dot is the sole fully opaque exception.
+        if(sparkle && heads.isNotEmpty()) {
+            data class Core(val x:Float,val y:Float,val radius:Float,val halo:Float,val alpha:Float)
+            val cores=heads.mapNotNull { head ->
+                if(head.alpha<=0f) null else {
+                    val font=(head.target.font*(if(secondary(head))0.78f else 1f)).coerceAtLeast(1f)
+                    val left=head.target.unit.x
+                    val width=head.target.unit.width
+                    val x=contentLeftPx+energyHeadX(head.x,left,left+width,font*0.25f)
+                    val radius=minOf(font*0.085f,width*0.16f)
+                    val halo=minOf(font*0.24f,width*0.45f)
+                    if(radius<=0f || halo<=0f) null else Core(x,head.target.y,radius,halo,
+                        (head.alpha*(if(secondary(head))0.80f else 1f)).coerceIn(0f,1f))
+                }
+            }
+            if(cores.isNotEmpty()) {
+                val extra=canvas.saveLayerAlpha(bounds.left,bounds.top,bounds.right,bounds.bottom,127)
+                try {
+                    canvas.clipRect(bounds)
+                    for(v in cores) {
+                        val state=canvas.save()
+                        canvas.translate(v.x,v.y)
+                        canvas.scale(v.halo,v.halo)
+                        paint.reset()
+                        paint.isAntiAlias=true
+                        paint.shader=sparkIgnitionGlow
+                        paint.alpha=(255*v.alpha).toInt()
+                        canvas.drawCircle(0f,0f,1f,paint)
+                        paint.shader=null
+                        canvas.restoreToCount(state)
+                    }
+                } finally {canvas.restoreToCount(extra)}
+                val coreClip=canvas.save()
+                try {
+                    canvas.clipRect(bounds)
+                    paint.reset()
+                    paint.isAntiAlias=true
+                    for(v in cores) {
+                        paint.color=Color.argb((255*v.alpha).toInt(),255,255,255)
+                        canvas.drawCircle(v.x,v.y,v.radius,paint)
+                    }
+                } finally {canvas.restoreToCount(coreClip)}
+            }
+        }
+    }
+
+    private val sparkIgnitionGlow by lazy {
+        android.graphics.RadialGradient(0f,0f,1f,Color.WHITE,0x00ffffff,
+            android.graphics.Shader.TileMode.CLAMP)
     }
 
     // Precomputed fractal-density sprites, shared within this renderer.
@@ -683,7 +734,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     val seed=particleSeed
                     val shape=(unit(seed+17)*3.999f).toInt()
                     val rays=if(firework)if(shape==1)44 else 40 else 11
-                    if(firework && age<0.20f)glow(0f,0f,0.42f*(1f-age),2,(255*(1f-age/0.20f)).toInt())
+                    if(firework && age<0.20f){glow(0f,0f,0.42f*(1f-age),2,(255*(1f-age/0.20f)).toInt());glow(0f,0f,0.14f,2,(255*(1f-age/0.20f)).toInt())}
                     val palette=intArrayOf(Color.rgb(255,188,64),Color.rgb(255,85,100),
                         Color.rgb(72,176,255),Color.rgb(196,100,255),Color.rgb(85,255,175))
                     val hue=palette[(unit(seed+23)*4.999f).toInt()]
@@ -705,8 +756,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         var strength=(0.45f+0.55f*unit(key+7))*fade*(0.8f+0.2f*kotlin.math.sin(age*25f+key%17))
                         val cooling=((age-0.55f)/0.45f).coerceIn(0f,1f)
                         val col=if(firework)hue else Color.rgb(255,255-(cooling*74).toInt(),255-(cooling*185).toInt())
-                        if(!firework)strength=(strength*1.38f).coerceAtMost(1f)
-                        val thickness=0.018f+0.026f*unit(key+12)
+                        strength=(strength*(if(firework)1.55f else 1.38f)).coerceAtMost(1f)
+                        val thickness=(0.018f+0.026f*unit(key+12))*(if(firework)1.20f else 1f)
                         if(firework) {
                             val mid=(t0+age)*0.5f
                             val rm=rad(mid)
@@ -718,7 +769,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         } else sparkStroke(x0,y0,x1,y1,col,strength,thickness)
                         if(firework && k%7==0 && age>0.28f){val q=(age-0.28f)*0.35f;sparkStroke(x1,y1,x1+q*kotlin.math.cos(a+1.2f),y1+q*kotlin.math.sin(a+1.2f),col,strength*0.70f,0.018f)}
                         if(k%3==0 || !firework) {
-                            glow(x1,y1,if(firework)0.12f else 0.105f,2,(255*strength).toInt())
+                            glow(x1,y1,if(firework)0.15f else 0.105f,2,(255*strength).toInt())
+                            if(firework){paint.style=Paint.Style.FILL;paint.color=tint(255,255,255,(255*strength).toInt());canvas.drawCircle(x1,y1,0.032f,paint)}
                             if(k%3==0 && age>0.28f && age<0.66f) {
                                 val size=0.09f*strength
                                 sparkStroke(x1-size,y1,x1+size,y1,col,strength,0.014f)

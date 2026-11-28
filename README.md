@@ -1,3 +1,9 @@
+# Android v2.8.32 — brighter ignition and fireworks
+
+Sparkles: a separate bounded halo layer gives at most 75% combined opacity; tiny white ignition dot (radius 8.5% of font height, further limited by word width) can reach 100%. Secondary vocals retain their reduced intensity. Fireworks: brighter ignition, stronger streaks, wider luminous trails and white particle tips within the existing 50% shared cap. Other effects and timing unchanged. Readability, visual quality and performance need real playback testing.
+
+---
+
 # Android v2.8.31 — concentrated Sparkles core
 
 Nearly double the white ignition diameter, concentrate the bloom, add four sharp glint axes, and paint the pure-white center last. Sparkles only; existing 50% combined particle opacity and all other effects unchanged. Visual review required; transparency limits maximum displayed luminance.
