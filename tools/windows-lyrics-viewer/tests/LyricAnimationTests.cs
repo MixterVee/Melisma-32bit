@@ -25,6 +25,14 @@ internal static class LyricAnimationTests
             Math.Abs(LyricAnimationMotion.FlameTravel(0.3f,120f,3f).Angle)>
             Math.Abs(LyricAnimationMotion.FlameTravel(0.3f,500f,3f).Angle),
             "Flame tilts more for faster motion and rests upright");
+        check(LyricAnimationMotion.EnergyTransition(0,200)==0 &&
+            LyricAnimationMotion.EnergyTransition(200,200)==1 &&
+            LyricAnimationMotion.EnergyStretch(0.5f)>0.8f &&
+            Math.Abs(LyricAnimationMotion.EnergyStretch(1))<0.001f,
+            "Energy handoff starts at previous word, stretches, then settles");
+        check(LyricAnimationMotion.EnergyTail(1050,1000,1100)==1 &&
+            LyricAnimationMotion.EnergyTail(1200,1000,2000)==0,
+            "Short gaps keep energy alive; long gaps fade");
         var random = new RandomLyricAnimation(_ => 0);
         var first = random.Resolve(MelismaLyricAnimation.Random, 10);
         check(first == random.Resolve(MelismaLyricAnimation.Random, 10), "Random stable across frames/displays/seeks");
