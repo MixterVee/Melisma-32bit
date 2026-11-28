@@ -526,7 +526,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         } finally {canvas.restoreToCount(layer)}
         // Only Sparkles receives an extra local halo layer. 50% over the
         // original 50% is at most 75%, even with two simultaneous vocals.
-        // The tiny ignition dot is the sole fully opaque exception.
+        // The feathered ignition center is the sole high-opacity exception.
         if(sparkle && heads.isNotEmpty()) {
             data class Core(val x:Float,val y:Float,val radius:Float,val halo:Float,val alpha:Float)
             val cores=heads.mapNotNull { head ->
@@ -535,7 +535,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     val left=head.target.unit.x
                     val width=head.target.unit.width
                     val x=contentLeftPx+energyHeadX(head.x,left,left+width,font*0.25f)
-                    val radius=minOf(font*0.085f,width*0.16f)
+                    val radius=minOf(font*0.145f,width*0.22f)
                     val halo=minOf(font*0.24f,width*0.45f)
                     if(radius<=0f || halo<=0f) null else Core(x,head.target.y,radius,halo,
                         (head.alpha*(if(secondary(head))0.80f else 1f)).coerceIn(0f,1f))
@@ -564,12 +564,34 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     paint.reset()
                     paint.isAntiAlias=true
                     for(v in cores) {
-                        paint.color=Color.argb((255*v.alpha).toInt(),255,255,255)
-                        canvas.drawCircle(v.x,v.y,v.radius,paint)
+                        val phase=positionMs/1000f
+                        val rx=v.radius*(0.93f+0.07f*kotlin.math.sin(phase*8.1f))
+                        val ry=v.radius*(0.89f+0.11f*kotlin.math.sin(phase*5.3f+1.7f))
+                        val state=canvas.save()
+                        try {
+                            canvas.translate(v.x,v.y)
+                            canvas.scale(rx,ry)
+                            paint.shader=sparkHotCore
+                            paint.alpha=(255*v.alpha).toInt().coerceIn(0,255)
+                            canvas.drawCircle(0f,0f,1f,paint)
+                        } finally {
+                            paint.shader=null
+                            paint.alpha=255
+                            canvas.restoreToCount(state)
+                        }
                     }
                 } finally {canvas.restoreToCount(coreClip)}
             }
         }
+    }
+
+    // Same center-to-edge opacity profile as the Windows hot core.
+    private val sparkHotCore by lazy {
+        android.graphics.RadialGradient(0f,0f,1f,
+            intArrayOf(Color.WHITE,0xf7ffffff.toInt(),0xb8ffffff.toInt(),
+                0x47ffffff,0x0fffffff,0x00ffffff),
+            floatArrayOf(0f,0.10f,0.32f,0.57f,0.80f,1f),
+            android.graphics.Shader.TileMode.CLAMP)
     }
 
     private val sparkIgnitionGlow by lazy {
@@ -723,9 +745,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     sparkStroke(0f,-0.25f,0f,0.25f,Color.WHITE,0.98f,0.030f)
                     sparkStroke(-0.16f,-0.16f,0.16f,0.16f,Color.WHITE,0.90f,0.025f)
                     sparkStroke(-0.16f,0.16f,0.16f,-0.16f,Color.WHITE,0.90f,0.025f)
-                    paint.style=Paint.Style.FILL
-                    paint.color=tint(255,255,255,255)
-                    canvas.drawCircle(0f,0f,0.145f,paint)
+                    // Remove the solid disc from the capped base layer too.
+                    glow(0f,0f,0.17f,2,255)
                 }
             } else {
                 val age=trailAge.coerceIn(0f,1f)
