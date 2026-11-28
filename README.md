@@ -1,3 +1,9 @@
+# Android v2.8.17 — Fireball, Electricity and Atomic field
+
+Three native playhead-driven word effects, also in Random. Fireball travels between adjacent same-row word centers and tilts based on normalized movement speed, settling upright. Electricity uses localized cyan paths with continuous movement, no full-screen flashes. Atomic field is a stylized nucleus with rotating orbital paths and moving electrons. These are real-time vector approximations of the concept artwork, not baked images. Preserve all prior effects, timing and interludes. Test on ARM32/64 devices.
+
+---
+
 # Melisma Android v2.8.16 — smooth interlude centering
 
 Gradually scroll from the dot row to the next vocal during the last two seconds of the instrumental gap, finishing 120 ms before the vocal timestamp. Preserve the three-dot cue, including final landing and fade. All seven effects remain available. Same motion curve as Windows. Test real verse transitions and device frame pacing; no lyric timing or audio modifications.
