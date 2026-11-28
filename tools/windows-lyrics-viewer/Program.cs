@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.43";
+        Text = "Melisma Universal · Windows v0.6.44";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -2326,7 +2326,7 @@ internal sealed class LyricsCanvas : Control
                 LyricAnimationMotion.UsesEnlargement(style);
             DrawLayout(g, layout, y, playedCharacters.HasValue ? Other : color,
                 playedCharacters, emphasis, edgeOpacity * reveal,
-                enlarged ? animated : null);
+                enlarged ? animated : null,style,frame.LyricPositionMs);
             if (animated.HasValue)
             {
                 if (enlarged)
@@ -3353,13 +3353,14 @@ internal sealed class LyricsCanvas : Control
     {
         if(active<0 || active>=_planned.Count)return;
         long pos=frame.LyricPositionMs;
+        bool smoke=style==MelismaLyricAnimation.Smoke;
         bool gas=style==MelismaLyricAnimation.ColorfulGasCloud;
         bool sparkle=style==MelismaLyricAnimation.Sparkles;
         bool fireworks=style==MelismaLyricAnimation.Fireworks;
-        bool emitted=sparkle||fireworks;
-        int step=fireworks?480:sparkle?45:gas?65:40;
-        int count=fireworks?3:sparkle?10:gas?18:11;
-        int lifetime=fireworks?1350:sparkle?420:(count+1)*step;
+        bool emitted=sparkle||fireworks||smoke;
+        int step=fireworks?480:sparkle?40:smoke?85:gas?65:40;
+        int count=fireworks?3:sparkle?11:smoke?19:gas?18:11;
+        int lifetime=fireworks?1450:sparkle?440:smoke?1650:(count+1)*step;
         // Each historical sample carries the same owners as its original
         // lyric time, including a concurrently sung earlier line.
         var histories=new List<(long when,int[] owners,float age)>(count+1);
@@ -3479,7 +3480,7 @@ internal sealed class LyricsCanvas : Control
             bounds=bounds.IsEmpty?b:RectangleF.Union(bounds,b);
         }
         foreach(var h in heads)Include(h.target,h.x,gas?4.5f:3.6f);
-        foreach(var p in particles)Include(p.target,p.x,fireworks?3.6f:gas?3.3f:2.1f);
+        foreach(var p in particles)Include(p.target,p.x,fireworks||smoke?3.6f:gas?3.3f:2.1f);
         bounds=RectangleF.Intersect(bounds,LyricsArea);
         if(bounds.Width<2 || bounds.Height<2){AnimationDiagnostic+="; outside viewport";return;}
         int bw=(int)Math.Ceiling(bounds.Width),bh=(int)Math.Ceiling(bounds.Height);
@@ -3537,7 +3538,8 @@ internal sealed class LyricsCanvas : Control
         Color[] palette=[Color.FromArgb(255,82,12),Color.FromArgb(255,216,75),
             Color.FromArgb(52,146,255),Color.FromArgb(191,69,255),
             Color.FromArgb(255,68,153),Color.FromArgb(25,223,218),
-            Color.FromArgb(255,178,43),Color.FromArgb(110,245,94)];
+            Color.FromArgb(255,178,43),Color.FromArgb(110,245,94),
+            Color.FromArgb(145,158,177),Color.FromArgb(214,222,231)];
         float Hash(int x,int y,int seed)
         {
             unchecked {uint v=(uint)(x*374761393+y*668265263+seed*1274126177);
@@ -3662,6 +3664,22 @@ internal sealed class LyricsCanvas : Control
                 Stroke(Tint(255,249,224,(int)(230*strength)),thickness*0.38f);
             }
             float Unit(int seed)=>0.5f+0.5f*Noise(seed);
+            if(style==MelismaLyricAnimation.Smoke)
+            {
+                float age=trailAge<0?0.04f:trailAge;
+                float fade=LyricAnimationMotion.ParticleFade(age);
+                float phase=trailAge<0?time:particleSeed*0.001f;
+                for(int k=0;k<3;k++)
+                {
+                    float curl=phase*3+k*2.4f+age*5f;
+                    float drift=MathF.Sin(curl)*age*0.65f;
+                    float radius=0.34f+age*0.92f;
+                    Puff(drift-k*0.10f,-age*1.6f+MathF.Cos(curl)*age*0.35f,
+                        radius*(1.1f+k*0.1f),radius*0.68f,8+k%2,k,
+                        fade*(0.52f-k*0.08f),MathF.Sin(curl)*58);
+                }
+                return;
+            }
             if(style is MelismaLyricAnimation.Sparkles or MelismaLyricAnimation.Fireworks)
             {
                 bool firework=style==MelismaLyricAnimation.Fireworks;
@@ -3669,8 +3687,8 @@ internal sealed class LyricsCanvas : Control
                 {
                     // The moving ignition point stays small. The detached
                     // particles below own their birth position and lifetime.
-                    Glow(0,0,firework?0.17f:0.32f,1,firework?135:225);
-                    Glow(0,0,firework?0.045f:0.10f,2,255);
+                    Glow(0,0,firework?0.24f:0.46f,1,firework?180:255);
+                    Glow(0,0,firework?0.075f:0.17f,2,255);
                     if(!firework)
                     {
                         SparkStroke(-0.17f,0,0.17f,0,Color.Gold,0.78f,0.018f);
@@ -3679,11 +3697,12 @@ internal sealed class LyricsCanvas : Control
                     return;
                 }
                 float age=Math.Clamp(trailAge,0,1);
-                float fade=LyricAnimationMotion.ParticleFade(age);
+                float fade=MathF.Pow(1f-age,1.35f);
                 if(fade<=0)return;
                 int seed=particleSeed;
                 int shape=(int)(Unit(seed+17)*3.999f);
-                int rays=firework?shape==1?28:24:4;
+                int rays=firework?shape==1?44:40:11;
+                if(firework && age<0.20f)Glow(0,0,0.36f*(1-age),1,(int)(255*(1-age/0.20f)));
                 Color[] palette=[Color.FromArgb(255,188,64),Color.FromArgb(255,85,100),
                     Color.FromArgb(72,176,255),Color.FromArgb(196,100,255),Color.FromArgb(85,255,175)];
                 Color hue=palette[(int)(Unit(seed+23)*4.999f)];
@@ -3692,23 +3711,25 @@ internal sealed class LyricsCanvas : Control
                 for(int k=0;k<rays;k++)
                 {
                     int key=unchecked(seed+k*97);
-                    float a=firework?rotation+MathF.Tau*k/rays+(Unit(key+1)-0.5f)*0.09f:
+                    float a=firework?rotation+MathF.Tau*k/rays+(Unit(key+1)-0.5f)*(shape==1?0.35f:0.95f):
                         Unit(key+1)*MathF.Tau;
-                    float speed=firework?shape==1?0.94f:0.60f+Unit(key+3)*0.40f:0.35f+Unit(key+3)*0.65f;
+                    float speed=firework?shape==1?0.78f+Unit(key+3)*0.22f:0.25f+Unit(key+3)*0.75f:0.35f+Unit(key+3)*0.65f;
                     float cx=MathF.Cos(a),cy=MathF.Sin(a);
-                    float t0=Math.Max(0,age-(firework?0.16f:0.23f));
+                    float t0=Math.Max(0,age-(0.10f+Unit(key+15)*(firework?0.26f:0.32f)));
                     float gravity=firework?(shape==3?1.02f:0.42f):0.55f;
                     float Rad(float t)=>extent*speed*(1f-MathF.Exp(-2.5f*t));
                     float end=Rad(age),start=Rad(t0);
                     float x1=cx*end,y1=cy*end+gravity*age*age;
                     float x0=cx*start,y0=cy*start+gravity*t0*t0;
                     if(firework && shape==2){y0*=0.55f;y1*=0.55f;}
-                    float strength=(0.70f+0.30f*Unit(key+7))*fade;
+                    float strength=(0.45f+0.55f*Unit(key+7))*fade*(0.8f+0.2f*MathF.Sin(age*25+key%17));
                     Color col=firework?hue:Color.FromArgb(255,185+(int)(Unit(key+9)*60),70);
-                    SparkStroke(x0,y0,x1,y1,col,strength,firework?0.022f:0.026f);
+                    float thickness=0.018f+0.026f*Unit(key+12);
+                    SparkStroke(x0,y0,x1,y1,col,strength,thickness);
+                    if(firework && k%7==0 && age>0.28f){float q=(age-0.28f)*0.35f;SparkStroke(x1,y1,x1+q*MathF.Cos(a+1.2f),y1+q*MathF.Sin(a+1.2f),col,strength*0.70f,0.018f);}
                     if(k%5==0 || !firework)
                     {
-                        Glow(x1,y1,0.065f,2,(int)(255*strength));
+                        Glow(x1,y1,0.085f,2,(int)(255*strength));
                         if(k%3==0 && age>0.28f && age<0.66f)
                         {
                             float s=0.09f*strength;
@@ -3997,7 +4018,8 @@ internal sealed class LyricsCanvas : Control
 
     private void DrawLayout(Graphics g, TextLayout layout,
         float centerY, Color color, float? playedCharacters, float emphasis,
-        float opacity = 1f, AnimatedWord? omitWord = null)
+        float opacity = 1f, AnimatedWord? omitWord = null,
+        MelismaLyricAnimation style=MelismaLyricAnimation.HighlightOnly,long positionMs=0)
     {
         // The row breaks and reserved height remain fixed. Only the actual
         // font size/color animate, so upcoming lyrics are already wrapped.
@@ -4025,6 +4047,64 @@ internal sealed class LyricsCanvas : Control
             var row = layout.Rows[i];
             var rect = new RectangleF(LyricsArea.Left + SidePadding,
                 top + i * layout.RowHeight, width, layout.RowHeight);
+
+            // Text effects use the original row coordinates; never change
+            // advances or row height. Warp the glyph path around the fill edge.
+            if(style is MelismaLyricAnimation.Warped or MelismaLyricAnimation.Outlined)
+            {
+                using var glyphs=new GraphicsPath();
+                glyphs.AddString(row.Text,displayFont.FontFamily,(int)displayFont.Style,
+                    displayFont.SizeInPoints*g.DpiY/72f,rect,format);
+                if(glyphs.PointCount==0)continue;
+                float played=playedCharacters.HasValue?Math.Clamp(playedCharacters.Value-row.Start,0,row.Text.Length):0;
+                float rowWidth=TextWidth(g,row.Text,displayFont);
+                float left=LyricRowAlignment.RowLeft(rect.Left,rect.Width,rowWidth,centered);
+                int chars=(int)played;
+                float edge=left+TextWidth(g,row.Text[..chars],displayFont);
+                if(chars<row.Text.Length)
+                    edge+=(TextWidth(g,row.Text[..(chars+1)],displayFont)-TextWidth(g,row.Text[..chars],displayFont))*(played-chars);
+                bool moving=playedCharacters.HasValue && played>0 && played<row.Text.Length;
+                float fontHeight=Math.Max(1,displayFont.GetHeight(g));
+                GraphicsPath? warped=null;
+                if(style==MelismaLyricAnimation.Warped && moving)
+                {
+                    var pts=glyphs.PathPoints;var types=glyphs.PathTypes;
+                    float pivot=rect.Top+rect.Height*0.5f;
+                    float taper=Math.Clamp(Math.Min(edge-left,left+rowWidth-edge)/(fontHeight*0.32f),0,1);
+                    for(int n=0;n<pts.Length;n++)
+                    {
+                        float z=(pts[n].X-edge)/fontHeight;
+                        float scale=1+(LyricAnimationMotion.WarpScale(z,positionMs/1000f)-1)*taper;
+                        pts[n].Y=pivot+(pts[n].Y-pivot)*scale;
+                    }
+                    warped=new GraphicsPath(pts,types,glyphs.FillMode);
+                }
+                try
+                {
+                    var path=warped??glyphs;
+                    g.FillPath(normalBrush,path);
+                    if(played>0)
+                    {
+                        var clip=g.Save();
+                        try
+                        {
+                            g.SetClip(RectangleF.FromLTRB(rect.Left,rect.Top-fontHeight,edge+1,rect.Bottom+fontHeight),CombineMode.Intersect);
+                            g.FillPath(playedBrush,path);
+                            if(style==MelismaLyricAnimation.Outlined && moving)
+                            {
+                                // Bright traveling contour with a fading-width
+                                // band behind the fill, not a rectangular glow.
+                                g.SetClip(RectangleF.FromLTRB(Math.Max(rect.Left,edge-fontHeight*1.8f),rect.Top-fontHeight,edge+1,rect.Bottom+fontHeight),CombineMode.Intersect);
+                                using var pen=new Pen(Color.FromArgb((int)(127*opacity),224,255,250),Math.Max(1,fontHeight*0.037f)){LineJoin=LineJoin.Round};
+                                g.DrawPath(pen,path);
+                            }
+                        }
+                        finally{g.Restore(clip);}
+                    }
+                }
+                finally{warped?.Dispose();}
+                continue;
+            }
 
             // With animated word emphasis, blank its original ink area in
             // both base and cyan layers BEFORE painting the enlarged word.

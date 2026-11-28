@@ -236,7 +236,7 @@ internal sealed class MelismaDisplaySettingsForm : Form
             value => settings.SmoothWordFill = value);
         Choice(lyrics, "Animation style",
             ["Random (each song)", "Android-style enlargement", "Bouncing ball", "Underline",
-             "Glow", "Highlight only (no motion)", "Soap bubbles", "Fireball", "Electricity", "Atomic field", "Colorful gas cloud", "Sparkles", "Fireworks"],
+             "Glow", "Highlight only (no motion)", "Soap bubbles", "Fireball", "Electricity", "Atomic field", "Colorful gas cloud", "Sparkles", "Fireworks", "Warped", "Smoke", "Outlined"],
             Array.IndexOf(LyricAnimationMotion.MenuOrder,settings.AnimationStyle), i =>
             {
                 settings.AnimationStyle = LyricAnimationMotion.MenuOrder[i];
