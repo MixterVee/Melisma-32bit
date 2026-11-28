@@ -1,3 +1,9 @@
+# Android v2.8.30 — white-hot sparks
+
+Sparkles uses a neutral white core and white-hot new particles, cooling to warm colors late in life. Fireworks have brighter points and curved two-segment trails. Smoke wisps are narrower and more turbulent; Outlined has a stronger contour. Warped and playback timing unchanged. Shared particle opacity cap remains 50%. Visual quality and device performance require testing.
+
+---
+
 # Android v2.8.29 — Warped, Smoke and Outlined
 
 Three new styles. Warped uses a bounded slice transform of existing glyphs, Outlined draws progressive glyph contours, Smoke emits neutral textured wisps. Denser Sparkles and irregular Fireworks. Random first, saved names retained, 50% particle alpha and independent overlapping vocals. Actual glyph alignment and TV rendering performance require testing.
