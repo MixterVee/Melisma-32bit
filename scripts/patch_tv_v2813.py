@@ -45,7 +45,7 @@ edit("ui/SettingsSheet.kt", [
     ('''                ChipGroup(
                     label = "Text animation",''', '''                ChipGroup(
                     label = "Animation style",
-                    options = (WordEffect.entries.filter { it != WordEffect.RANDOM } + WordEffect.RANDOM).map { it to it.label },
+                    options = (listOf(WordEffect.RANDOM) + WordEffect.entries.filter { it != WordEffect.RANDOM }).map { it to it.label },
                     selected = settings.wordEffect,
                     accent = accent,
                     onSelect = { store.setWordEffect(it) },
@@ -93,6 +93,11 @@ internal fun flameTravel(progress: Float, durationMs: Float, distanceInFonts: Fl
 
 internal fun isEnergy(s: WordEffect): Boolean =
     s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD || s == WordEffect.COLORFUL_GAS_CLOUD
+
+internal fun energyHeadX(x:Float,left:Float,right:Float,inset:Float):Float {
+    val margin=minOf(inset.coerceAtLeast(0f),((right-left)*0.5f).coerceAtLeast(0f))
+    return x.coerceIn(left+margin,right-margin)
+}
 
 internal fun energyWordEligible(line:Int,owner:Int,start:Long,position:Long):Boolean = line==owner && start<=position
 internal fun vocalActiveAt(position:Long,start:Long,end:Long):Boolean =
@@ -145,6 +150,9 @@ internal fun effectLift(p: Float): Float {
 ''', encoding="utf-8")
 
 edit("ui/lyrics/LyricsView.kt", [
+    ("        val renderer = remember { LyricsRenderer(layout) }", """        val animationContext = androidx.compose.ui.platform.LocalContext.current
+        val renderer = remember { LyricsRenderer(layout) }
+        SideEffect { renderer.animationLogFile = java.io.File(animationContext.filesDir,"animation-startup.log") }""", 1),
     ("    freeRead: Boolean = false,\n) {", "    freeRead: Boolean = false,\n    animationTrackKey: String? = null,\n) {", 1),
     ("            renderer.animationStyle = settings.textAnimationStyle", """            renderer.animationStyle = settings.textAnimationStyle
             renderer.wordEffect = sharedWordEffectPicker.resolve(settings.wordEffect,
@@ -152,6 +160,7 @@ edit("ui/lyrics/LyricsView.kt", [
     ("                renderer.draw(canvas.nativeCanvas, position, nanos)", """                renderer.requestedWordEffect = settings.wordEffect
                 renderer.wordEffect = sharedWordEffectPicker.resolve(settings.wordEffect,
                     animationTrackKey ?: "unidentified")
+                renderer.prepareEnergy()
                 renderer.draw(canvas.nativeCanvas, position, nanos)""", 1),
 ])
 edit("ui/PlayerScreen.kt", [
@@ -306,12 +315,34 @@ edit("ui/lyrics/LyricsRenderer.kt", [
     // Reconstruct the head and its residual trail from playback time.
     // No mutable particle simulation to reset at word/line changes or seeks.
     var requestedWordEffect:WordEffect = WordEffect.ENLARGEMENT
+    var animationLogFile:java.io.File?=null
     private var lastEnergyDiagnostic = ""
+    private var energyLogEvents=0
+    private var energyPrepared=false
+    fun prepareEnergy() {
+        if(energyPrepared || (!isEnergy(wordEffect) && requestedWordEffect!=WordEffect.RANDOM))return
+        energyTextures.size
+        energyGlows.size
+        energyPrepared=true
+        energyDiagnostic("energy textures initialized")
+    }
     private fun energyDiagnostic(reason:String,word:Int=-1) {
-        val key="$requestedWordEffect/$wordEffect/$reason"
+        val key="$requestedWordEffect/$wordEffect/$reason/$energyPrepared"
         if(key==lastEnergyDiagnostic)return
         lastEnergyDiagnostic=key
-        android.util.Log.i("MelismaAnimation","selected=$requestedWordEffect resolved=$wordEffect line=$activeIndex word=$word status=$reason")
+        val message="selected=$requestedWordEffect resolved=$wordEffect line=$activeIndex word=$word texturesReady=$energyPrepared status=$reason"
+        android.util.Log.i("MelismaAnimation",message)
+        if(energyLogEvents>=120)return
+        energyLogEvents++
+        try {
+            val file=animationLogFile ?: return
+            if(file.exists() && file.length()>128*1024) {
+                val old=java.io.File(file.parentFile,"animation-startup.log.previous")
+                old.delete()
+                if(!file.renameTo(old))file.delete()
+            }
+            file.appendText("${System.currentTimeMillis()} $message"+System.lineSeparator())
+        } catch(_:java.io.IOException) { } catch(_:SecurityException) { }
     }
 
     private fun drawContinuousEnergy(canvas:Canvas,positionMs:Int) {
@@ -408,14 +439,24 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             for((v,age) in particles) {
                 drawEnergyAt(canvas,contentLeftPx+v.x,v.target.y,
                     v.target.font*(if(secondary(v))0.78f else 1f),
-                    0f,0f,positionMs,v.alpha*(if(secondary(v))0.65f else 1f),trailAge=age)
+                    0f,0f,positionMs,v.alpha*(if(secondary(v))0.80f else 1f),trailAge=age)
             }
             for(head in heads) {
                 if(head.alpha<=0f)continue
                 val font=(head.target.font*(if(secondary(head))0.78f else 1f)).coerceAtLeast(1f)
                 val angle=-kotlin.math.atan(head.speed/4f)*180f/Math.PI.toFloat()
-                drawEnergyAt(canvas,contentLeftPx+head.x,head.target.y,font,font*2f,
-                    angle,positionMs,head.alpha*(if(secondary(head))0.65f else 1f),
+                var x=head.x
+                var width=font*2f
+                val left=head.target.unit.x
+                val right=left+head.target.unit.width
+                if(wordEffect==WordEffect.ELECTRICITY) {
+                    width=minOf(width,head.target.unit.width)
+                    x=energyHeadX(x-width*0.25f,left,right,width*0.5f)
+                } else if(wordEffect==WordEffect.FIREBALL) {
+                    x=energyHeadX(x,left,right,font*0.25f)
+                }
+                drawEnergyAt(canvas,contentLeftPx+x,head.target.y,font,width,
+                    angle,positionMs,head.alpha*(if(secondary(head))0.80f else 1f),
                     intensity=0.60f+0.40f*head.progress)
             }
         } finally {canvas.restoreToCount(layer)}
@@ -502,7 +543,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         fun cloud(age:Float,fade:Float,phase:Float) {
             val spread=0.85f+age*1.20f
             for(k in 0..4) {
-                val a=phase*1.6f+k*2.39996f
+                val a=phase*1.6f+k*2.39996f+0.34f*kotlin.math.sin(phase*2.2f+k)
                 val color=3+((phase*0.35f+10000f).toInt()+k)%5
                 puff(kotlin.math.cos(a)*spread*0.95f,kotlin.math.sin(a)*spread*0.45f-age*0.35f,
                     spread*(0.88f+k%2*0.25f),spread*(0.42f+0.12f*kotlin.math.sin(a*1.7f)),color,k,
@@ -580,18 +621,17 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 glow(0f,0f,0.12f,2,255)
                 for(tongue in 0..2){
                     val phase=time*9f+tongue*2.1f
-                    val dx=kotlin.math.sin(phase)*0.18f
+                    val dx=kotlin.math.sin(phase)*0.21f
                     puff(dx,-0.38f-tongue*0.18f,0.16f,0.42f,1,tongue,0.95f,kotlin.math.sin(phase)*25f)
                 }
                 for(j in 0..10) {
                     val t=(time*0.85f+j*0.091f)%1f
                     val dx=kotlin.math.sin(j*2.4f+time*3f)*t*0.34f
-                    glow(dx,-length*t,0.060f+0.045f*(1f-t),1,((1f-t)*255).toInt())
+                    glow(dx,-length*t,0.070f+0.050f*(1f-t),if(j%3==0)2 else 1,((1f-t)*255).toInt())
                 }
             }
             WordEffect.ELECTRICITY -> {
-                val half=(width/font*0.54f).coerceIn(0.30f,7f)
-                canvas.translate(-half*0.65f,0f)
+                val half=(width/font*0.46f).coerceIn(0.06f,7f)
                 val tick=time*9f
                 val epoch=kotlin.math.floor(tick).toInt()
                 val blend=effectEase(tick-epoch)
@@ -696,7 +736,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     val ey=kotlin.math.sin(phase)*ry
                     val depthScale=0.75f+0.35f*(0.5f+0.5f*kotlin.math.sin(phase))
                     glow(ex,ey,0.30f*depthScale,3,235)
-                    glow(ex,ey,0.145f*depthScale,2,255)
+                    glow(ex,ey,0.165f*depthScale,2,255)
                     canvas.restore()
                 }
                 for(j in 0..31) {
@@ -792,6 +832,11 @@ class WordEffectsTest {
         assertFalse(energyWordEligible(2,3,1950,2000))
         assertTrue(energyWordEligible(3,3,1900,2000))
         assertFalse(energyWordEligible(3,3,2100,2000))
+    }
+    @Test fun energyHeadStaysOnWord() {
+        assertEquals(18f,energyHeadX(0f,10f,50f,8f),0.001f)
+        assertEquals(42f,energyHeadX(60f,10f,50f,8f),0.001f)
+        assertEquals(12f,energyHeadX(10f,10f,14f,8f),0.001f)
     }
     @Test fun overlappingVocalIntervalsRemainIndependent() {
         assertTrue(vocalActiveAt(1200,100,1800))
