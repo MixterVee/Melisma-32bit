@@ -1,3 +1,9 @@
+# Windows v0.6.46 — concentrated Sparkles core
+
+Nearly double the white ignition diameter, concentrate the bloom, add four sharp glint axes, and paint the pure-white center last. Sparkles only; existing 50% combined particle opacity and all other effects unchanged. Visual review required; transparency limits maximum displayed luminance.
+
+---
+
 # Windows v0.6.45 — white-hot sparks
 
 Sparkles uses a neutral white core and white-hot new particles, cooling to warm colors late in life. Fireworks have brighter points and curved two-segment trails. Smoke wisps are narrower and more turbulent; Outlined has a stronger contour. Warped and playback timing unchanged. Shared particle opacity cap remains 50%. Visual quality and device performance require testing.
