@@ -27,6 +27,8 @@ edit("settings/SettingsStore.kt", [
     ELECTRICITY("Electricity"),
     ATOMIC_FIELD("Atomic field"),
     COLORFUL_GAS_CLOUD("Colorful gas cloud"),
+    SPARKLES("Sparkles"),
+    FIREWORKS("Fireworks"),
 }
 
 enum class TextAnimationStyle(''', 1),
@@ -68,7 +70,7 @@ internal class WordEffectPicker(private val next: (Int) -> Int = { Random.nextIn
     private var selected = WordEffect.ENLARGEMENT
     private val pool = listOf(WordEffect.ENLARGEMENT, WordEffect.BOUNCING_BALL,
         WordEffect.UNDERLINE, WordEffect.GLOW, WordEffect.SOAP_BUBBLES,
-        WordEffect.FIREBALL, WordEffect.ELECTRICITY, WordEffect.ATOMIC_FIELD, WordEffect.COLORFUL_GAS_CLOUD)
+        WordEffect.FIREBALL, WordEffect.ELECTRICITY, WordEffect.ATOMIC_FIELD, WordEffect.COLORFUL_GAS_CLOUD, WordEffect.SPARKLES, WordEffect.FIREWORKS)
 
     fun resolve(setting: WordEffect, track: String): WordEffect {
         if (setting != WordEffect.RANDOM) return setting
@@ -92,8 +94,16 @@ internal fun flameTravel(progress: Float, durationMs: Float, distanceInFonts: Fl
 }
 
 internal fun isEnergy(s: WordEffect): Boolean =
-    s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD || s == WordEffect.COLORFUL_GAS_CLOUD
+    s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD || s == WordEffect.COLORFUL_GAS_CLOUD || s == WordEffect.SPARKLES || s == WordEffect.FIREWORKS
 
+internal fun particleBirth(pos:Long,interval:Long,index:Int):Long =
+    pos-((pos%interval+interval)%interval)-index*interval
+internal fun particleAge(pos:Long,birth:Long,life:Long):Float =
+    ((pos-birth).toFloat()/life.toFloat()).coerceIn(0f,1f)
+internal fun particleFade(age:Float):Float {
+    val t=1f-age.coerceIn(0f,1f)
+    return t*t
+}
 internal fun energyHeadX(x:Float,left:Float,right:Float,inset:Float):Float {
     val margin=minOf(inset.coerceAtLeast(0f),((right-left)*0.5f).coerceAtLeast(0f))
     return x.coerceIn(left+margin,right-margin)
@@ -349,12 +359,16 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         if(activeIndex<0 || activeIndex>=layout.lines.size){energyDiagnostic("awaiting active lyric");return}
         val pos=positionMs.toLong()
         val gas=wordEffect==WordEffect.COLORFUL_GAS_CLOUD
-        val count=if(gas)18 else 11
-        val step=if(gas)65L else 40L
+        val sparkle=wordEffect==WordEffect.SPARKLES
+        val fireworks=wordEffect==WordEffect.FIREWORKS
+        val emitted=sparkle||fireworks
+        val count=if(fireworks)3 else if(sparkle)10 else if(gas)18 else 11
+        val step=if(fireworks)480L else if(sparkle)45L else if(gas)65L else 40L
+        val lifetime=if(fireworks)1350L else if(sparkle)420L else (count+1)*step
         val candidates=layout.lines.filter { line ->
             !line.isInterlude && line.units.isNotEmpty() &&
                 line.startMs.toLong()<=pos &&
-                line.endMs.toLong()>=pos-(count+1)*step &&
+                line.endMs.toLong()>=pos-lifetime &&
                 line.top-scrollY+line.height>=-layout.metrics.lineHeightPx &&
                 line.top-scrollY<=viewportHeight+layout.metrics.lineHeightPx
         }
@@ -405,15 +419,18 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         val heads=currentOwners.mapNotNull { sample(pos,it.index) }
         energyDiagnostic(if(heads.isNotEmpty())"heads ready ${heads.size}/${currentOwners.size}" else if(currentOwners.isEmpty())"interlude or no active vocal" else "no active word geometry",
             heads.firstOrNull()?.target?.let { it.line.units.indexOf(it.unit) } ?: -1)
-        val particles=ArrayList<Pair<EnergySample,Float>>(count*2)
-        for(n in count downTo 1) {
-            val age=n*step
-            val whenMs=pos-age
+        data class Particle(val sample:EnergySample,val age:Float,val seed:Int)
+        val particles=ArrayList<Particle>((count+1)*2)
+        for(n in count downTo (if(emitted)0 else 1)) {
+            val whenMs=if(emitted)particleBirth(pos,step,n) else pos-n*step
+            val age=pos-whenMs
+            if(whenMs<0 || age>=lifetime)continue
             for(owner in ownersAt(whenMs)) {
                 sample(whenMs,owner.index)?.let {
                     val current=currentOwners.any { line -> line.index==owner.index }
-                    particles.add(it.copy(alpha=it.alpha*(if(current)1f else 0.48f)) to
-                        age.toFloat()/((count+1)*step).toFloat())
+                    particles.add(Particle(it.copy(alpha=it.alpha*(if(emitted||current)1f else 0.48f)),
+                        if(emitted)particleAge(pos,whenMs,lifetime) else age.toFloat()/((count+1)*step).toFloat(),
+                        (whenMs/step).toInt()*7919+owner.index*104729))
                 }
             }
         }
@@ -429,17 +446,19 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             bounds.union(x-f*extent,y-f*3.0f,x+f*extent,y+f*2.6f)
         }
         for(head in heads)include(head,if(gas)4.5f else 3.6f)
-        for((v,_) in particles)include(v,if(gas)3.3f else 2.1f)
+        for(particle in particles)include(particle.sample,if(fireworks)3.6f else if(gas)3.3f else 2.1f)
         if(!bounds.intersect(contentLeftPx,0f,contentLeftPx+layout.widthPx,viewportHeight)){energyDiagnostic("outside viewport");return}
         if(bounds.width()<2f || bounds.height()<2f)return
         // All particles and the head share one layer; no accumulation above 50%.
         val layer=canvas.saveLayerAlpha(bounds.left,bounds.top,bounds.right,bounds.bottom,127)
         try {
             canvas.clipRect(bounds)
-            for((v,age) in particles) {
+            for(particle in particles) {
+                val v=particle.sample
                 drawEnergyAt(canvas,contentLeftPx+v.x,v.target.y,
                     v.target.font*(if(secondary(v))0.78f else 1f),
-                    0f,0f,positionMs,v.alpha*(if(secondary(v))0.80f else 1f),trailAge=age)
+                    0f,0f,positionMs,v.alpha*(if(secondary(v))0.80f else 1f),
+                    trailAge=particle.age,particleSeed=particle.seed,particleSpeed=v.speed)
             }
             for(head in heads) {
                 if(head.alpha<=0f)continue
@@ -452,7 +471,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 if(wordEffect==WordEffect.ELECTRICITY) {
                     width=minOf(width,head.target.unit.width)
                     x=energyHeadX(x-width*0.25f,left,right,width*0.5f)
-                } else if(wordEffect==WordEffect.FIREBALL) {
+                } else if(wordEffect==WordEffect.FIREBALL || emitted) {
                     x=energyHeadX(x,left,right,font*0.25f)
                 }
                 drawEnergyAt(canvas,contentLeftPx+x,head.target.y,font,width,
@@ -507,7 +526,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
 
     private fun drawEnergyAt(canvas:Canvas,x:Float,y:Float,font:Float,width:Float,
                              angle:Float,positionMs:Int,opacity:Float,
-                             trailAge:Float=-1f,intensity:Float=1f) {
+                             trailAge:Float=-1f,intensity:Float=1f,particleSeed:Int=0,particleSpeed:Float=0f) {
         val time=positionMs/1000f
         val layer=canvas.save()
         canvas.translate(x,y)
@@ -557,6 +576,73 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             paint.strokeJoin=Paint.Join.ROUND
             paint.color=c
             canvas.drawPath(energyPath,paint)
+        }
+        fun sparkStroke(x0:Float,y0:Float,x1:Float,y1:Float,col:Int,strength:Float,thickness:Float) {
+            energyPath.reset()
+            energyPath.moveTo(x0,y0)
+            energyPath.lineTo(x1,y1)
+            val r=Color.red(col);val g=Color.green(col);val b=Color.blue(col)
+            stroke(tint(r,g,b,(85*strength).toInt()),thickness*3.2f)
+            stroke(tint(r,g,b,(245*strength).toInt()),thickness)
+            stroke(tint(255,249,224,(230*strength).toInt()),thickness*0.38f)
+        }
+        fun unit(seed:Int):Float {
+            var v=seed*1664525+1013904223
+            v=v xor (v ushr 16)
+            v*=224682251.toInt()
+            v=v xor (v ushr 13)
+            return (v and 65535)/65535f
+        }
+        if(wordEffect==WordEffect.SPARKLES || wordEffect==WordEffect.FIREWORKS) {
+            val firework=wordEffect==WordEffect.FIREWORKS
+            if(trailAge<0f) {
+                glow(0f,0f,if(firework)0.17f else 0.32f,1,if(firework)135 else 225)
+                glow(0f,0f,if(firework)0.045f else 0.10f,2,255)
+                if(!firework) {
+                    sparkStroke(-0.17f,0f,0.17f,0f,Color.rgb(255,215,0),0.78f,0.018f)
+                    sparkStroke(0f,-0.17f,0f,0.17f,Color.rgb(255,215,0),0.78f,0.018f)
+                }
+            } else {
+                val age=trailAge.coerceIn(0f,1f)
+                val fade=particleFade(age)
+                if(fade>0f) {
+                    val seed=particleSeed
+                    val shape=(unit(seed+17)*3.999f).toInt()
+                    val rays=if(firework)if(shape==1)28 else 24 else 4
+                    val palette=intArrayOf(Color.rgb(255,188,64),Color.rgb(255,85,100),
+                        Color.rgb(72,176,255),Color.rgb(196,100,255),Color.rgb(85,255,175))
+                    val hue=palette[(unit(seed+23)*4.999f).toInt()]
+                    val extent=if(firework)1.85f/(1f+minOf(particleSpeed,12f)*0.035f) else 1.35f
+                    val tau=(Math.PI*2).toFloat()
+                    val rotation=unit(seed+41)*tau
+                    for(k in 0 until rays) {
+                        val key=seed+k*97
+                        val a=if(firework)rotation+tau*k/rays+(unit(key+1)-0.5f)*0.09f else unit(key+1)*tau
+                        val speed=if(firework)if(shape==1)0.94f else 0.60f+unit(key+3)*0.40f else 0.35f+unit(key+3)*0.65f
+                        val cx=kotlin.math.cos(a);val cy=kotlin.math.sin(a)
+                        val t0=(age-(if(firework)0.16f else 0.23f)).coerceAtLeast(0f)
+                        val gravity=if(firework)if(shape==3)1.02f else 0.42f else 0.55f
+                        fun rad(t:Float)=extent*speed*(1f-kotlin.math.exp(-2.5f*t))
+                        val end=rad(age);val start=rad(t0)
+                        val x1=cx*end;var y1=cy*end+gravity*age*age
+                        val x0=cx*start;var y0=cy*start+gravity*t0*t0
+                        if(firework && shape==2){y0*=0.55f;y1*=0.55f}
+                        val strength=(0.70f+0.30f*unit(key+7))*fade
+                        val col=if(firework)hue else Color.rgb(255,185+(unit(key+9)*60).toInt(),70)
+                        sparkStroke(x0,y0,x1,y1,col,strength,if(firework)0.022f else 0.026f)
+                        if(k%5==0 || !firework) {
+                            glow(x1,y1,0.065f,2,(255*strength).toInt())
+                            if(k%3==0 && age>0.28f && age<0.66f) {
+                                val size=0.09f*strength
+                                sparkStroke(x1-size,y1,x1+size,y1,col,strength,0.014f)
+                                sparkStroke(x1,y1-size,x1,y1+size,col,strength,0.014f)
+                            }
+                        }
+                    }
+                }
+            }
+            canvas.restoreToCount(layer)
+            return
         }
         if(trailAge>=0f) {
             val age=trailAge.coerceIn(0f,1f)
@@ -819,7 +905,7 @@ class WordEffectsTest {
         assertEquals(WordEffect.SOAP_BUBBLES, picker.resolve(WordEffect.RANDOM, "one"))
         assertNotEquals(WordEffect.SOAP_BUBBLES, picker.resolve(WordEffect.RANDOM, "two"))
         val atomic = WordEffectPicker { it - 1 }
-        assertEquals(WordEffect.COLORFUL_GAS_CLOUD, atomic.resolve(WordEffect.RANDOM, "one"))
+        assertEquals(WordEffect.FIREWORKS, atomic.resolve(WordEffect.RANDOM, "one"))
         assertTrue(isEnergy(WordEffect.COLORFUL_GAS_CLOUD))
     }
     @Test fun fireballTiltTracksSpeedAndRestsUpright() {
@@ -832,6 +918,15 @@ class WordEffectsTest {
         assertFalse(energyWordEligible(2,3,1950,2000))
         assertTrue(energyWordEligible(3,3,1900,2000))
         assertFalse(energyWordEligible(3,3,2100,2000))
+    }
+    @Test fun sparklerAndFireworkTiming() {
+        assertTrue(isEnergy(WordEffect.SPARKLES))
+        assertTrue(isEnergy(WordEffect.FIREWORKS))
+        assertEquals(1000L,particleBirth(1010L,40L,0))
+        assertEquals(1000L,particleBirth(1039L,40L,0))
+        assertEquals(1000L,particleBirth(1040L,40L,1))
+        assertEquals(0.5f,particleAge(1250L,1000L,500L),0.001f)
+        assertEquals(0f,particleFade(1f),0.001f)
     }
     @Test fun energyHeadStaysOnWord() {
         assertEquals(18f,energyHeadX(0f,10f,50f,8f),0.001f)
