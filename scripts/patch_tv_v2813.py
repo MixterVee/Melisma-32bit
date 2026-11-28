@@ -364,7 +364,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 fun px(k:Int):Float = -half+2f*half*k/12f
                 fun py(k:Int):Float {
                     val t=k/12f
-                    return -0.07f-jitter(k+40)*0.17f*kotlin.math.sin(t*Math.PI.toFloat())
+                    val arch = kotlin.math.sin(t*Math.PI.toFloat())
+                    return -0.07f-arch*0.28f-jitter(k+40)*0.15f*arch
                 }
                 for(k in 0..4) glow(-half+k*half*0.5f,-0.08f,0.24f,3,32)
                 energyPath.reset()
