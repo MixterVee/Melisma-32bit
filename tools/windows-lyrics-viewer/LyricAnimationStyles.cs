@@ -102,6 +102,12 @@ internal static class LyricAnimationMotion
         }
         return new(current,p,chars);
     }
+    // A secondary line needs actual timed evidence. Onset-only sources
+    // cannot establish an overlapping vocal and keep single-line playback.
+    internal static bool ExplicitVocalAt<T>(IReadOnlyList<T>? words,long pos,
+        Func<T,long> start,Func<T,long> end) =>
+        words!=null && words.Any(w=>end(w)>start(w) && start(w)<=pos && pos<end(w));
+
     internal static bool EnergyWordEligible(int line,int owner,long start,long position)=>line==owner && start<=position;
     internal static float EnergyEase(float t)=>Smooth(t);
     internal static float EnergyHeadProgress(float elapsed,float duration)=>Math.Clamp(elapsed/Math.Max(1f,duration),0f,1f);

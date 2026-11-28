@@ -1,3 +1,9 @@
+# Windows v0.6.41 — overlapping vocals
+
+Independent lyric highlight and energy heads for up to two overlapping separately timed lines. Scroll focus remains unchanged; secondary effect is smaller and subtler. All heads and residual trails share one 50% composite. Requires explicit word end timing for secondary vocals; existing TTML parser still excludes nested background-role spans, so those do not appear in Windows yet. No invented overlap for onset-only lyrics. Startup issue remains under investigation; visual and performance tests required.
+
+---
+
 # Windows v0.6.40 — shared highlight cursor
 
 Cyan fill and energy head use one cursor; keep head at final sung word until the highlighted line changes or an interlude begins. Sources diagnostics show selected/resolved effect, line, word/progress and skip status. Refine cloud wisps, flame tongues, lightning and atomic depth. Startup issue not yet reproduced; device test required.

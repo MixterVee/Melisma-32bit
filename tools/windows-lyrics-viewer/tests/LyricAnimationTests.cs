@@ -57,6 +57,15 @@ internal static class LyricAnimationTests
             "Completed highlight retains final cursor");
         var snap=LyricAnimationMotion.HighlightAt(overlap,750,false,w=>w.Start,w=>w.End,w=>w.Len);
         check(snap.Word==1 && snap.Characters==8,"Onset-only fill and cursor agree");
+        var vocalA=new[]{(Start:100L,End:1800L)};
+        var vocalB=new[]{(Start:900L,End:2100L)};
+        var onsetOnly=new[]{(Start:900L,End:-1L)};
+        check(LyricAnimationMotion.ExplicitVocalAt(vocalA,1200,w=>w.Start,w=>w.End) &&
+            LyricAnimationMotion.ExplicitVocalAt(vocalB,1200,w=>w.Start,w=>w.End),
+            "Two explicitly timed vocals can remain active simultaneously");
+        check(!LyricAnimationMotion.ExplicitVocalAt(vocalA,1800,w=>w.Start,w=>w.End) &&
+            !LyricAnimationMotion.ExplicitVocalAt(onsetOnly,1200,w=>w.Start,w=>w.End),
+            "Expired and onset-only words do not create secondary voices");
         var random = new RandomLyricAnimation(_ => 0);
         var first = random.Resolve(MelismaLyricAnimation.Random, 10);
         check(first == random.Resolve(MelismaLyricAnimation.Random, 10), "Random stable across frames/displays/seeks");
