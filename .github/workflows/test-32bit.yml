@@ -41,6 +41,7 @@ on:
       - 'scripts/patch_tv_v2813.py'
       - 'scripts/patch_tv_v2814.py'
       - 'scripts/patch_tv_v2816.py'
+      - 'scripts/patch_tv_v2834.py'
       - 'scripts/patch_abis.py'
       - '.github/workflows/test-32bit.yml'
   pull_request:
@@ -48,6 +49,7 @@ on:
       - 'scripts/patch_tv_v2813.py'
       - 'scripts/patch_tv_v2814.py'
       - 'scripts/patch_tv_v2816.py'
+      - 'scripts/patch_tv_v2834.py'
       - '.github/workflows/test-32bit.yml'
   workflow_dispatch:
     inputs:
@@ -206,6 +208,9 @@ jobs:
       - name: Smooth the interlude to next verse transition
         run: python3 automation/scripts/patch_tv_v2816.py melisma
 
+      - name: Apply animation stability and diagnostics
+        run: python3 automation/scripts/patch_tv_v2834.py melisma
+
       - name: Verify Cloud Sync first focus target and TV controls
         run: |
           python3 - <<'PY'
@@ -276,11 +281,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
 
       - name: Prepare test APK
-        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.33-TEST.apk
+        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.34-TEST.apk
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: melisma-universal-v2.8.33-test-${{ steps.version.outputs.tag }}
-          path: melisma-universal-v2.8.33-TEST.apk
+          name: melisma-universal-v2.8.34-test-${{ steps.version.outputs.tag }}
+          path: melisma-universal-v2.8.34-TEST.apk
           retention-days: 30

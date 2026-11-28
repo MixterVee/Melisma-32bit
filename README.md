@@ -1,3 +1,9 @@
+# Android v2.8.34 — animation stability test
+
+Auto starts at Balanced and lowers animation density and frame rate under measured drawing load, recovering slowly. High retains full counts with a frame cap. Reduce repeated target filtering, sorting, path draw overhead and per-burst palette allocations. Persist bounded asynchronous memory/CPU/render and media-session logs without song names. Preserve all effects, playback time, overlapping vocals, alpha rules and Windows. Diagnostic logs are local app-private files plus logcat. No confirmed root cause; real Shield/ONN test required. No audio engine changes.
+
+---
+
 # Android v2.8.33 — smouldering Sparkles core
 
 Remove the two solid ignition discs. A small white-hot radial gradient feathers continuously to zero, with gently varying elliptical dimensions driven by playback time. Keep the existing compact halo and capped 50% streak layer. Fireworks, other effects, word timing and settings unchanged. Actual appearance and readability need device testing.
