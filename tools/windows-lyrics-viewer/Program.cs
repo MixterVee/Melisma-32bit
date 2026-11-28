@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.46";
+        Text = "Melisma Universal · Windows v0.6.47";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -3525,6 +3525,57 @@ internal sealed class LyricsCanvas : Control
         using var attr=new System.Drawing.Imaging.ImageAttributes();
         attr.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{Matrix33=0.5f*Math.Clamp(opacity,0,1)});
         g.DrawImage(_energySurface,Rectangle.Round(bounds),0,0,bw,bh,GraphicsUnit.Pixel,attr);
+        // Sparkles only: a second bounded halo composite at 50% over the
+        // existing 50% gives at most 75% combined alpha. All streaks stay
+        // in the original layer. Tiny solid ignition dots are painted last.
+        if(sparkle && heads.Count>0)
+        {
+            var cores=new List<(float x,float y,float r,float halo,float alpha)>();
+            foreach(var v in heads)
+            {
+                if(v.alpha<=0)continue;
+                float f=Math.Max(1,v.target.Font*(v.target.Line==active?1f:0.78f));
+                float x=LyricAnimationMotion.EnergyHeadX(v.x,v.target.Ink.Left,v.target.Ink.Right,f*0.25f);
+                float y=v.target.Ink.Top+v.target.Ink.Height/2;
+                float radius=Math.Min(f*0.085f,v.target.Ink.Width*0.16f);
+                float halo=Math.Min(f*0.24f,v.target.Ink.Width*0.45f);
+                if(radius<=0 || halo<=0)continue;
+                cores.Add((x,y,radius,halo,Math.Clamp(v.alpha*(v.target.Line==active?1f:0.80f),0,1)));
+            }
+            if(cores.Count>0)
+            {
+                using(var hg=Graphics.FromImage(_energySurface))
+                {
+                    hg.Clear(Color.Transparent);
+                    hg.SmoothingMode=SmoothingMode.AntiAlias;
+                    hg.SetClip(new Rectangle(0,0,bw,bh));
+                    foreach(var v in cores)
+                    {
+                        float x=v.x-bounds.Left,y=v.y-bounds.Top,r=v.halo;
+                        using var shape=new GraphicsPath();
+                        shape.AddEllipse(x-r,y-r,2*r,2*r);
+                        using var glow=new PathGradientBrush(shape)
+                        {
+                            CenterColor=Color.FromArgb((int)(255*v.alpha),Color.White),
+                            SurroundColors=[Color.FromArgb(0,Color.White)]
+                        };
+                        hg.FillPath(glow,shape);
+                    }
+                }
+                g.DrawImage(_energySurface,Rectangle.Round(bounds),0,0,bw,bh,GraphicsUnit.Pixel,attr);
+                var coreClip=g.Save();
+                try
+                {
+                    g.SetClip(bounds,CombineMode.Intersect);
+                    foreach(var v in cores)
+                    {
+                        using var white=new SolidBrush(Color.FromArgb((int)(255*v.alpha*Math.Clamp(opacity,0,1)),Color.White));
+                        g.FillEllipse(white,v.x-v.r,v.y-v.r,2*v.r,2*v.r);
+                    }
+                }
+                finally{g.Restore(coreClip);}
+            }
+        }
         AnimationDiagnostic+=$"; rendered {particles.Count} trail samples";
     }
 
@@ -3716,7 +3767,7 @@ internal sealed class LyricsCanvas : Control
                 int seed=particleSeed;
                 int shape=(int)(Unit(seed+17)*3.999f);
                 int rays=firework?shape==1?44:40:11;
-                if(firework && age<0.20f)Glow(0,0,0.42f*(1-age),2,(int)(255*(1-age/0.20f)));
+                if(firework && age<0.20f){Glow(0,0,0.42f*(1-age),2,(int)(255*(1-age/0.20f)));Glow(0,0,0.14f,2,(int)(255*(1-age/0.20f)));}
                 Color[] palette=[Color.FromArgb(255,188,64),Color.FromArgb(255,85,100),
                     Color.FromArgb(72,176,255),Color.FromArgb(196,100,255),Color.FromArgb(85,255,175)];
                 Color hue=palette[(int)(Unit(seed+23)*4.999f)];
@@ -3739,8 +3790,8 @@ internal sealed class LyricsCanvas : Control
                     float strength=(0.45f+0.55f*Unit(key+7))*fade*(0.8f+0.2f*MathF.Sin(age*25+key%17));
                     float cooling=Math.Clamp((age-0.55f)/0.45f,0,1);
                     Color col=firework?hue:Color.FromArgb(255,255-(int)(cooling*74),255-(int)(cooling*185));
-                    if(!firework)strength=Math.Min(1f,strength*1.38f);
-                    float thickness=0.018f+0.026f*Unit(key+12);
+                    strength=Math.Min(1f,strength*(firework?1.55f:1.38f));
+                    float thickness=(0.018f+0.026f*Unit(key+12))*(firework?1.20f:1f);
                     if(firework)
                     {
                         float mid=(t0+age)*0.5f,rm=Rad(mid);
@@ -3753,7 +3804,8 @@ internal sealed class LyricsCanvas : Control
                     if(firework && k%7==0 && age>0.28f){float q=(age-0.28f)*0.35f;SparkStroke(x1,y1,x1+q*MathF.Cos(a+1.2f),y1+q*MathF.Sin(a+1.2f),col,strength*0.70f,0.018f);}
                     if(k%3==0 || !firework)
                     {
-                        Glow(x1,y1,firework?0.12f:0.105f,2,(int)(255*strength));
+                        Glow(x1,y1,firework?0.15f:0.105f,2,(int)(255*strength));
+                        if(firework){using var tip=new SolidBrush(Tint(255,255,255,(int)(255*strength)));g.FillEllipse(tip,x1-0.032f,y1-0.032f,0.064f,0.064f);}
                         if(k%3==0 && age>0.28f && age<0.66f)
                         {
                             float s=0.09f*strength;
