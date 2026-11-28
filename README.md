@@ -1,6 +1,6 @@
-# Android v2.8.19 — separate energy-effect lane
+# Android v2.8.20 — on-word translucent energy overlays
 
-Fireball, Electricity and Atomic field reserve an animation lane above each timed lyric row. The lane is fixed for the selected effect and all effect pixels are clipped inside it. Includes wrapped rows and preserves actual glyph positions relative to their text box, ruby and translations. Other styles retain existing spacing. More vertical space is intentional; verify appearance on device.
+Restore the normal row layout; remove the dedicated lane patch from the active workflow. Composite all three enhanced energy effects directly on the active word in a bounded saveLayerAlpha at maximum 127/255 opacity. Stronger branching lightning, larger turbulent flame and luminous orbital particles. No lyric timing changes. Actual visual quality and ARM32/64 performance need testing.
 
 ---
 

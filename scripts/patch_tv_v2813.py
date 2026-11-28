@@ -264,29 +264,30 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         if (i < 0) return
         val u = line.units[i]
         val p = LyricsAnim.progressOf(positionMs, u.startMs, u.endMs)
-        val prev = line.units.getOrNull(i - 1)
-        val from = if (prev != null && abs(prev.baseline - u.baseline) < font * 0.5f &&
-            u.startMs - prev.endMs < 300) prev.centerX else u.centerX
-        val (travel, angle) = flameTravel(p, (u.endMs-u.startMs).coerceAtLeast(1).toFloat(),
-            (u.centerX-from)/font.coerceAtLeast(1f))
-        val x = from + (u.centerX-from)*travel
-        // Use the real font ascent, not a guessed baseline offset. Leave room
-        // for the luminous field above the ink; only its faint halo may overlap.
-        val inkTop = u.baseline + layout.metrics.paintFor(line.role).ascent()
-        val clearance = when(wordEffect) {
-            WordEffect.ATOMIC_FIELD -> 0.62f
-            WordEffect.ELECTRICITY -> 0.27f
-            else -> 0.32f
-        }
-        val y = inkTop-font*clearance
-        val time = positionMs / 1000f
-        canvas.save()
+        val (travel,angle)=flameTravel(p,(u.endMs-u.startMs).coerceAtLeast(1).toFloat(),
+            u.width*0.70f/font.coerceAtLeast(1f))
+        val x=if(wordEffect==WordEffect.FIREBALL)
+            u.x+u.width*(0.15f+travel*0.70f) else u.centerX
+        val source=layout.metrics.paintFor(line.role)
+        val y=u.baseline+(source.ascent()+source.descent())*0.5f+
+            if(wordEffect==WordEffect.FIREBALL)font*0.22f else 0f
+        val time=positionMs/1000f
+        // Composite one entire effect at half opacity; individual glows and
+        // strokes may overlap inside the layer without hiding the text.
+        val left=(u.x-font*0.40f).coerceAtLeast(0f)
+        val right=(u.x+u.width+font*0.40f).coerceAtMost(layout.widthPx)
+        val top=u.gradientTop
+        val bottom=top+u.gradientHeight
+        if(right-left<2f || bottom-top<2f)return
+        val layerAlpha=(127f*opacity).toInt().coerceIn(0,127)
+        val layer=canvas.saveLayerAlpha(left,top,right,bottom,layerAlpha)
+        canvas.clipRect(left,top,right,bottom)
         canvas.translate(x,y)
         canvas.scale(font,font)
         paint.reset()
         paint.isAntiAlias = true
         fun tint(r:Int,g:Int,b:Int,a:Int):Int =
-            Color.argb((a*opacity).toInt().coerceIn(0,255),r,g,b)
+            Color.argb(a.coerceIn(0,255),r,g,b)
         fun glow(x:Float,y:Float,r:Float,kind:Int,a:Int) {
             if(r<=0f) return
             canvas.save()
@@ -294,7 +295,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             canvas.scale(r,r)
             paint.style=Paint.Style.FILL
             paint.shader=energyGlows[kind]
-            paint.alpha=(a*opacity).toInt().coerceIn(0,255)
+            paint.alpha=a.coerceIn(0,255)
             canvas.drawCircle(0f,0f,1f,paint)
             paint.shader=null
             paint.alpha=255
@@ -312,15 +313,15 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             WordEffect.FIREBALL -> {
                 canvas.rotate(angle)
                 val lean=abs(angle)/85f
-                val length=0.78f+lean*1.10f
+                val length=0.78f+lean*1.60f
                 // A turbulent, transparent plume. Overlapping soft puffs and
                 // narrow filaments give volume without an outlined flame icon.
                 for(j in 17 downTo 0) {
                     val t=j/17f
                     val wave=(kotlin.math.sin(t*8f-time*8f)+0.45f*kotlin.math.sin(t*19f+time*5f))*t*0.12f
-                    val radius=(0.18f+0.14f*kotlin.math.sin(t*Math.PI.toFloat()))*(1f-t*0.65f)
-                    glow(wave,-length*t,radius*1.55f,0,(110f*(1f-t)).toInt())
-                    if(j%2==0) glow(wave*0.7f,-length*t,radius*0.76f,1,(135f*(1f-t)).toInt())
+                    val radius=(0.30f+0.18f*kotlin.math.sin(t*Math.PI.toFloat()))*(1f-t*0.65f)
+                    glow(wave,-length*t,radius*1.55f,0,(210f*(1f-t)).toInt())
+                    if(j%2==0) glow(wave*0.7f,-length*t,radius*0.76f,1,(220f*(1f-t)).toInt())
                 }
                 for(k in 0..2) {
                     energyPath.reset()
@@ -332,11 +333,11 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         if(j==0) energyPath.moveTo(xx,yy) else energyPath.lineTo(xx,yy)
                     }
                     stroke(tint(255,126,30,36),0.065f)
-                    stroke(tint(255,215,135,64),0.012f)
+                    stroke(tint(255,215,135,160),0.024f)
                 }
-                glow(0f,0f,0.38f,0,120)
-                glow(0f,0f,0.21f,1,195)
-                glow(0f,0f,0.085f,2,225)
+                glow(0f,0f,0.60f,0,205)
+                glow(0f,0f,0.32f,1,255)
+                glow(0f,0f,0.13f,2,255)
                 for(j in 0..6) {
                     val t=(time*0.85f+j*0.157f)%1f
                     val dx=kotlin.math.sin(j*2.4f+time*3f)*t*0.34f
@@ -344,10 +345,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 }
             }
             WordEffect.ELECTRICITY -> {
-                // A branching discharge, not parallel sine waves. Morph the
-                // irregular jagged geometry continuously between seeded strikes.
-                val half=(u.width/font*0.65f).coerceIn(0.48f,2.0f)
-                val tick=time*3.5f
+                val half=(u.width/font*0.52f).coerceIn(0.22f,5f)
+                val tick=time*5f
                 val epoch=kotlin.math.floor(tick).toInt()
                 val blend=effectEase(tick-epoch)
                 fun noise(seed:Int):Float {
@@ -361,75 +360,86 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     val a=noise(epoch*131+k*37)
                     return a+(noise((epoch+1)*131+k*37)-a)*blend
                 }
-                fun px(k:Int):Float = -half+2f*half*k/12f
-                fun py(k:Int):Float {
-                    val t=k/12f
-                    val arch = kotlin.math.sin(t*Math.PI.toFloat())
-                    return -0.07f-arch*0.28f-jitter(k+40)*0.15f*arch
+                fun px(k:Int):Float=(k/24f*2f-1f)*half
+                fun py(k:Int,arc:Int):Float {
+                    val t=k/24f
+                    val arch=kotlin.math.sin(t*Math.PI.toFloat())
+                    return (arc-1)*0.23f*arch+jitter(k+arc*67)*0.15f+
+                        jitter(k/3+arc*29+80)*0.11f
                 }
-                for(k in 0..4) glow(-half+k*half*0.5f,-0.08f,0.24f,3,32)
-                energyPath.reset()
-                energyPath.moveTo(px(0),py(0))
-                for(k in 1..12) energyPath.lineTo(px(k),py(k))
-                stroke(tint(12,95,255,28),0.13f)
-                stroke(tint(35,155,255,95),0.045f)
-                stroke(tint(220,250,255,220),0.015f)
-                // Forks originate at actual vertices of the main discharge.
-                for(b in 0..3) {
-                    val k=2+b*2
-                    val x0=px(k); val y0=py(k)
-                    val dx=(if(b%2==0)-1f else 1f)*(0.17f+half*0.17f)
-                    val rise=0.23f+0.12f*(jitter(k+65)+1f)
+                for(arc in 0..2) {
                     energyPath.reset()
-                    energyPath.moveTo(x0,y0)
-                    energyPath.lineTo(x0+dx*0.45f,y0-rise*0.30f)
-                    energyPath.lineTo(x0+dx*0.25f,y0-rise*0.62f)
-                    energyPath.lineTo(x0+dx,y0-rise)
-                    stroke(tint(36,139,255,72),0.038f)
-                    stroke(tint(205,245,255,145),0.009f)
-                    if(b%2==0) {
+                    energyPath.moveTo(px(0),py(0,arc))
+                    for(k in 1..24)energyPath.lineTo(px(k),py(k,arc))
+                    stroke(tint(10,75,255,130),0.21f)
+                    stroke(tint(20,155,255,225),0.090f)
+                    stroke(tint(125,220,255,250),0.040f)
+                    stroke(tint(245,255,255,255),0.018f)
+                    for(b in 0..3) {
+                        val k=3+b*6
+                        val x0=px(k);val y0=py(k,arc)
+                        val dx=(if(b%2==0)-1f else 1f)*minOf(0.75f,half*0.5f)
+                        val dy=(if((b+arc)%2==0)-1f else 1f)*
+                            (0.20f+0.15f*(jitter(k+95)+1f))
                         energyPath.reset()
-                        energyPath.moveTo(x0+dx*0.25f,y0-rise*0.62f)
-                        energyPath.lineTo(x0-dx*0.18f,y0-rise*0.83f)
-                        energyPath.lineTo(x0-dx*0.35f,y0-rise*1.05f)
-                        stroke(tint(110,206,255,95),0.008f)
+                        energyPath.moveTo(x0,y0)
+                        energyPath.lineTo(x0+dx*0.22f,y0+dy*0.20f)
+                        energyPath.lineTo(x0+dx*0.45f,y0+dy*0.14f)
+                        energyPath.lineTo(x0+dx*0.60f,y0+dy*0.68f)
+                        energyPath.lineTo(x0+dx,y0+dy)
+                        stroke(tint(18,145,255,125),0.082f)
+                        stroke(tint(175,235,255,235),0.018f)
+                        if(b%2==0) {
+                            energyPath.reset()
+                            energyPath.moveTo(x0+dx*0.45f,y0+dy*0.14f)
+                            energyPath.lineTo(x0+dx*0.75f,y0-dy*0.13f)
+                            energyPath.lineTo(x0+dx*0.95f,y0-dy*0.30f)
+                            stroke(tint(155,225,255,195),0.013f)
+                        }
+                        glow(x0+dx,y0+dy,0.095f,4,180)
                     }
-                    glow(x0+dx,y0-rise,0.057f,4,95)
                 }
-                glow(half,-0.07f,0.25f,3,125)
-                glow(half,-0.07f,0.067f,2,200)
+                for(k in 0..6) {
+                    val t=(time*0.9f+k/7f)%1f
+                    val xx=(t*2f-1f)*half
+                    val yy=jitter(k+210)*0.34f
+                    glow(xx,yy,0.12f,3,145)
+                    glow(xx,yy,0.038f,2,245)
+                }
+                glow(half*0.92f,0f,0.39f,3,235)
+                glow(half*0.92f,0f,0.11f,2,255)
             }
             WordEffect.ATOMIC_FIELD -> {
                 // A stylized atom with volumetric light, delicate orbital arcs
                 // and diffuse particles, not solid colored balls.
-                glow(0f,0f,0.44f,3,135)
+                glow(0f,0f,0.70f,3,220)
                 for(j in 0..6) {
                     val a=j*2.39996f+time*0.7f
                     val r=0.045f+0.012f*j
                     glow(kotlin.math.cos(a)*r,kotlin.math.sin(a)*r,
                         0.105f,if(j%2==0)1 else 4,135)
                 }
-                glow(0f,0f,0.12f,2,210)
+                glow(0f,0f,0.20f,2,255)
                 for(orbit in 0..2) {
                     canvas.save()
                     canvas.rotate(orbit*60f+time*12f)
-                    val rx=0.72f+orbit*0.045f
-                    val ry=0.20f+orbit*0.025f
+                    val rx=0.90f+orbit*0.09f
+                    val ry=0.30f+orbit*0.04f
                     val phase=time*(2.4f+orbit*0.6f)+orbit*2.1f
                     // Fading orbital streaks instead of hard full ellipses.
-                    for(k in 0..11) {
+                    for(k in 0..17) {
                         val a=phase-k*0.22f
                         val b=a-0.24f
                         energyPath.reset()
                         energyPath.moveTo(kotlin.math.cos(a)*rx,kotlin.math.sin(a)*ry)
                         energyPath.lineTo(kotlin.math.cos(b)*rx,kotlin.math.sin(b)*ry)
-                        stroke(tint(255,126,63,32-k*2),0.045f)
-                        stroke(tint(255,205,155,135-k*10),0.012f)
+                        stroke(tint(255,126,63,100-k*5),0.075f)
+                        stroke(tint(255,205,155,245-k*12),0.022f)
                     }
                     val ex=kotlin.math.cos(phase)*rx
                     val ey=kotlin.math.sin(phase)*ry
-                    glow(ex,ey,0.17f,3,130)
-                    glow(ex,ey,0.065f,2,210)
+                    glow(ex,ey,0.26f,3,220)
+                    glow(ex,ey,0.095f,2,255)
                     canvas.restore()
                 }
                 for(j in 0..11) {
@@ -441,7 +451,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             }
             else -> {}
         }
-        canvas.restore()
+        canvas.restoreToCount(layer)
     }
 
     private fun drawWordMarker(
