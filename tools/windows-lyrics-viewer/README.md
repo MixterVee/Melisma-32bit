@@ -1,3 +1,9 @@
+# Windows v0.6.34 — dedicated energy-effect lane
+
+Fireball, Electricity and Atomic field get a reserved 0.9-em-height animation band above every wrapped row, with explicit clip bounds. Draw actual lyric glyphs below it, and keep the band constant for the selected song/effect. Other animation styles retain their original spacing. More vertical room is intentional; real visual testing needed.
+
+---
+
 # Windows v0.6.33 — translucent energy effects and branching lightning arcs
 
 Matches Android v2.8.18: elevated marker positioning, soft radial light, transparent flame plume, branching bowed lightning arcs, fading orbital streaks. No timing/audio changes. Real playback quality and performance need validation.
