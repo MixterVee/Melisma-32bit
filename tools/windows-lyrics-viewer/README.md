@@ -1,3 +1,9 @@
+# Windows v0.6.38 — colorful gas cloud and textured particles
+
+New Colorful gas cloud (10 fixed choices, Random last). Cached 64x64 fractal-density texture sprites give colored cloud, fire and atomic particles varied internal texture and soft boundaries. Fire uses a hot core and stronger embers; atomic orbits have depth-dependent brightness; lightning is sharper and biased behind the highlight. Keep persistent trails, playback timing and 50% group opacity. Visual and performance testing required.
+
+---
+
 # Windows v0.6.37 — persistent energy trails
 
 Energy head follows the timed word progress; fixed-proportion flame and atomic cores, independent historical particles sampled over 440 ms, broader soft bounds, one group composite at 50%. Lightning branches vary locally, no full-screen flashes. Random is last in the display menu, preserving saved numeric IDs. Device visual and performance checks required.

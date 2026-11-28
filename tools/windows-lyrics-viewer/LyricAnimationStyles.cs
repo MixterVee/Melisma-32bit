@@ -15,7 +15,8 @@ internal enum MelismaLyricAnimation
     SoapBubbles,
     Fireball,
     Electricity,
-    AtomicField
+    AtomicField,
+    ColorfulGasCloud
 }
 
 internal sealed class RandomLyricAnimation
@@ -34,7 +35,7 @@ internal sealed class RandomLyricAnimation
             MelismaLyricAnimation[] pool = [MelismaLyricAnimation.AndroidEnlargement,
                 MelismaLyricAnimation.BouncingBall, MelismaLyricAnimation.Underline,
                 MelismaLyricAnimation.Glow, MelismaLyricAnimation.SoapBubbles,
-                MelismaLyricAnimation.Fireball, MelismaLyricAnimation.Electricity, MelismaLyricAnimation.AtomicField];
+                MelismaLyricAnimation.Fireball, MelismaLyricAnimation.Electricity, MelismaLyricAnimation.AtomicField, MelismaLyricAnimation.ColorfulGasCloud];
             if (_epoch.HasValue) pool = pool.Where(x => x != _selected).ToArray();
             _selected = pool[_next(pool.Length)];
             _epoch = epoch;
@@ -83,7 +84,7 @@ internal static class LyricAnimationMotion
     }
 
     internal static bool IsEnergy(MelismaLyricAnimation s) =>
-        s is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField;
+        s is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField or MelismaLyricAnimation.ColorfulGasCloud;
     internal static float EnergyEase(float t)=>Smooth(t);
     internal static float EnergyHeadProgress(float elapsed,float duration)=>Math.Clamp(elapsed/Math.Max(1f,duration),0f,1f);
     internal static readonly MelismaLyricAnimation[] MenuOrder=Enum.GetValues<MelismaLyricAnimation>().Where(x=>x!=MelismaLyricAnimation.Random).Append(MelismaLyricAnimation.Random).ToArray();
