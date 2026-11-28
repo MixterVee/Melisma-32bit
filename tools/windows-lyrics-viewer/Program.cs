@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.38";
+        Text = "Melisma Universal · Windows v0.6.39";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -921,6 +921,7 @@ internal sealed class LyricsController : Form
         {
             _preview.Invalidate();
             _projection?.Redraw();
+            _castCanvas?.Invalidate();
         });
         _settingsWindow.FormClosed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show(this);
@@ -2342,7 +2343,7 @@ internal sealed class LyricsCanvas : Control
         if (style == MelismaLyricAnimation.SoapBubbles)
             DrawSoapBubbles(g, frame, anchor, reveal);
         if (LyricAnimationMotion.IsEnergy(style))
-            DrawContinuousEnergy(g,frame,active,anchor,reveal,style);
+            DrawContinuousEnergy(g,frame,active,anchor,reveal,style,inGap);
         g.Restore(textClip);
         DrawSourceCredit(g, frame);
         DrawIdleTakeover(g);
@@ -3317,19 +3318,19 @@ internal sealed class LyricsCanvas : Control
     // Locate the effect independently of active-word highlighting, so brief
     // gaps and changes in the active-word index cannot reset its animation.
     private void DrawContinuousEnergy(Graphics g,LyricFrame frame,int active,float anchor,
-        float opacity,MelismaLyricAnimation style)
+        float opacity,MelismaLyricAnimation style,bool inGap)
     {
         if(active<0 || active>=_planned.Count)return;
         long pos=frame.LyricPositionMs;
         var keys=new List<(int line,int word,long start)>();
-        for(int l=Math.Max(0,active-3);l<=Math.Min(_planned.Count-1,active+1);l++)
+        for(int l=Math.Max(0,active-3);l<=active;l++)
         {
             if(frame.Lines[l].Words is not { Count:>0 } ws)continue;
             for(int k=0;k<ws.Count;k++)
-                if(!string.IsNullOrWhiteSpace(ws[k].Text) && ws[k].AtMs<=pos+180)
+                if(!string.IsNullOrWhiteSpace(ws[k].Text))
                     keys.Add((l,k,ws[k].AtMs));
         }
-        keys.Sort((a,b)=>a.start.CompareTo(b.start));
+        keys.Sort((a,b)=>{int order=a.line.CompareTo(b.line);return order!=0?order:a.start.CompareTo(b.start);});
         if(keys.Count==0)return;
         var cache=new Dictionary<int,EnergyTarget?>();
         EnergyTarget? Target((int line,int word) k)
@@ -3377,11 +3378,11 @@ internal sealed class LyricsCanvas : Control
         }
         // Reconstruct the same trajectory at past playhead times; no particle
         // state to reset on a word change, pause, seek or cast render.
-        (EnergyTarget target,float x,float alpha,float speed,float progress)? Sample(long when)
+        (EnergyTarget target,float x,float alpha,float speed,float progress)? Sample(long when,int owner)
         {
-            int k=keys.FindLastIndex(v=>v.start<=when);
+            int k=keys.FindLastIndex(v=>LyricAnimationMotion.EnergyWordEligible(v.line,owner,v.start,when));
             if(At(k) is not {} to)return null;
-            long next=k+1<keys.Count?keys[k+1].start:long.MaxValue;
+            long next=k+1<keys.Count && keys[k+1].line==owner?keys[k+1].start:long.MaxValue;
             long end=Math.Max(to.Start+1,Math.Min(to.End,next));
             float duration=Math.Max(1,end-to.Start);
             float p=LyricAnimationMotion.EnergyHeadProgress(when-to.Start,duration);
@@ -3398,25 +3399,31 @@ internal sealed class LyricsCanvas : Control
             else fade*=LyricAnimationMotion.EnergyEase((when-to.Start)/55f);
             return (to,x,fade,speed,p);
         }
-        var head=Sample(pos);
+        var head=inGap?null:Sample(pos,active);
         var particles=new List<(EnergyTarget target,float x,float alpha,float age)>();
-        for(int n=11;n>=1;n--)
+        bool gas=style==MelismaLyricAnimation.ColorfulGasCloud;
+        int count=gas?18:11,step=gas?65:40;
+        for(int n=count;n>=1;n--)
         {
-            long age=n*40L;
-            if(Sample(pos-age) is {} p)
-                particles.Add((p.target,p.x,p.alpha,age/480f));
+            long age=n*(long)step;
+            long when=pos-age;
+            int owner=active;
+            while(owner>0 && frame.Lines[owner].AtMs>when)owner--;
+            if(frame.Lines[owner].AtMs>when)continue;
+            if(Sample(when,owner) is {} p)
+                particles.Add((p.target,p.x,p.alpha*(owner==active?1f:0.48f),age/(float)((count+1)*step)));
         }
         if(head==null && particles.Count==0)return;
         RectangleF bounds=RectangleF.Empty;
         void Include(EnergyTarget v,float x,float extent)
         {
             float f=Math.Max(1,v.Font);
-            var b=new RectangleF(x-f*extent,v.Ink.Top+v.Ink.Height/2-f*2.0f,
-                f*extent*2,f*3.7f);
+            var b=new RectangleF(x-f*extent,v.Ink.Top+v.Ink.Height/2-f*3.0f,
+                f*extent*2,f*5.6f);
             bounds=bounds.IsEmpty?b:RectangleF.Union(bounds,b);
         }
-        if(head is {} h)Include(h.target,h.x,3.6f);
-        foreach(var p in particles)Include(p.target,p.x,1.7f);
+        if(head is {} h)Include(h.target,h.x,gas?4.5f:3.6f);
+        foreach(var p in particles)Include(p.target,p.x,gas?3.3f:2.1f);
         bounds=RectangleF.Intersect(bounds,LyricsArea);
         if(bounds.Width<2 || bounds.Height<2)return;
         int bw=(int)Math.Ceiling(bounds.Width),bh=(int)Math.Ceiling(bounds.Height);
@@ -3557,14 +3564,14 @@ internal sealed class LyricsCanvas : Control
             }
             void Cloud(float age,float fade,float phase)
             {
-                float spread=0.48f+age*0.75f;
+                float spread=0.85f+age*1.20f;
                 for(int k=0;k<5;k++)
                 {
                     float a=phase*1.6f+k*2.39996f;
                     int color=3+((int)(phase*0.35f+10000)+k)%5;
-                    Puff(MathF.Cos(a)*spread*0.68f,MathF.Sin(a)*spread*0.37f-age*0.35f,
+                    Puff(MathF.Cos(a)*spread*0.95f,MathF.Sin(a)*spread*0.45f-age*0.35f,
                         spread*(0.83f+k%2*0.18f),spread*0.72f,color,k,
-                        fade*0.72f,a*40f);
+                        fade*0.88f,a*40f);
                 }
             }
             void Stroke(Color c,float w)
@@ -3627,7 +3634,7 @@ internal sealed class LyricsCanvas : Control
                 case MelismaLyricAnimation.Fireball:
                 {
                     g.RotateTransform(angle);
-                    float length=0.85f+Math.Abs(angle)/85f*0.85f;
+                    float length=0.82f+Math.Abs(angle)/85f*1.35f;
                     for(int k=13;k>=0;k--)
                     {
                         float t=k/13f;
@@ -3636,7 +3643,7 @@ internal sealed class LyricsCanvas : Control
                         Puff(wave,-length*t,r*1.45f,r*1.8f,0,k,0.90f*(1-t*0.75f),wave*80);
                         if(k%2==0)Puff(wave*0.6f,-length*t,r*0.85f,r*1.25f,1,k,0.95f*(1-t),wave*40);
                     }
-                    Glow(0,0,0.43f,1,230);Glow(0,0,0.22f,2,255);Glow(0,0,0.09f,2,255);
+                    Puff(0,-0.23f,0.23f,0.62f,1,2,1f,0); Glow(0,0,0.48f,1,255);Glow(0,0,0.27f,2,255);Glow(0,0,0.12f,2,255);
                     for(int k=0;k<11;k++)
                     {
                         float t=(time*0.85f+k*0.091f)%1f;
@@ -3682,7 +3689,7 @@ internal sealed class LyricsCanvas : Control
                         Stroke(Tint(18,72,255,(int)(55*strength)),0.18f);
                         Stroke(Tint(31,133,255,(int)(135*strength)),0.065f);
                         Stroke(Tint(122,212,255,(int)(255*strength)),0.036f);
-                        Stroke(Tint(255,255,255,(int)(255*strength)),0.019f);
+                        Stroke(Tint(255,255,255,(int)(255*strength)),0.015f+0.012f*strength);
                     }
                     var main=Bolt(new(-half,0.05f),new(half,-0.10f),6,17,0.34f);
                     Channel(main,0.78f+intensity*0.22f);
@@ -3713,7 +3720,7 @@ internal sealed class LyricsCanvas : Control
                     Cloud(0.12f,1f,time);break;
                 case MelismaLyricAnimation.AtomicField:
                 {
-                    Puff(0,0,1.05f,0.72f,2,2,0.85f,time*18);
+                    Puff(0,0,1.45f,0.96f,2,2,0.95f,time*18);
                     Glow(0,0,0.58f,3,230);
                     for(int k=0;k<7;k++)
                     {
@@ -3741,11 +3748,11 @@ internal sealed class LyricsCanvas : Control
                         Glow(ex,ey,0.30f*depthScale,3,235);Glow(ex,ey,0.115f*depthScale,2,255);
                         g.Restore(rotation);
                     }
-                    for(int k=0;k<20;k++)
+                    for(int k=0;k<32;k++)
                     {
                         float phase=time*(0.45f+k*0.025f)+k*2.39996f;
                         Glow(MathF.Cos(phase)*(0.65f+k*0.035f),
-                            MathF.Sin(phase)*(0.20f+k*0.022f),0.035f+k%3*0.014f,4,65+k%4*20);
+                            MathF.Sin(phase)*(0.20f+k*0.022f),0.045f+k%3*0.017f,4,95+k%4*25);
                     }
                     break;
                 }
