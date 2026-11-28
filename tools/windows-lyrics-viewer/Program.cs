@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.44";
+        Text = "Melisma Universal · Windows v0.6.45";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -3661,7 +3661,7 @@ internal sealed class LyricsCanvas : Control
                 path.Reset();path.AddLine(x0,y0,x1,y1);
                 Stroke(Tint(col.R,col.G,col.B,(int)(85*strength)),thickness*3.2f);
                 Stroke(Tint(col.R,col.G,col.B,(int)(245*strength)),thickness);
-                Stroke(Tint(255,249,224,(int)(230*strength)),thickness*0.38f);
+                Stroke(Tint(255,255,255,(int)(255*strength)),thickness*(style==MelismaLyricAnimation.Sparkles?0.74f:0.52f));
             }
             float Unit(int seed)=>0.5f+0.5f*Noise(seed);
             if(style==MelismaLyricAnimation.Smoke)
@@ -3672,11 +3672,11 @@ internal sealed class LyricsCanvas : Control
                 for(int k=0;k<3;k++)
                 {
                     float curl=phase*3+k*2.4f+age*5f;
-                    float drift=MathF.Sin(curl)*age*0.65f;
-                    float radius=0.34f+age*0.92f;
-                    Puff(drift-k*0.10f,-age*1.6f+MathF.Cos(curl)*age*0.35f,
-                        radius*(1.1f+k*0.1f),radius*0.68f,8+k%2,k,
-                        fade*(0.52f-k*0.08f),MathF.Sin(curl)*58);
+                    float drift=(MathF.Sin(curl)+0.42f*MathF.Sin(curl*2.7f))*age*0.72f;
+                    float radius=0.28f+age*0.85f;
+                    Puff(drift-k*0.10f,-age*1.6f+MathF.Cos(curl)*age*0.45f,
+                        radius*(1.35f+k*0.12f),radius*0.43f,8+k%2,k,
+                        fade*(0.63f-k*0.08f),MathF.Sin(curl)*75);
                 }
                 return;
             }
@@ -3687,22 +3687,24 @@ internal sealed class LyricsCanvas : Control
                 {
                     // The moving ignition point stays small. The detached
                     // particles below own their birth position and lifetime.
-                    Glow(0,0,firework?0.24f:0.46f,1,firework?180:255);
-                    Glow(0,0,firework?0.075f:0.17f,2,255);
+                    Glow(0,0,firework?0.24f:0.46f,2,firework?180:255);
+                    Glow(0,0,firework?0.075f:0.22f,2,255);
+                    using(var core=new SolidBrush(Tint(255,255,255,255)))
+                        g.FillEllipse(core,-0.075f,-0.075f,0.15f,0.15f);
                     if(!firework)
                     {
-                        SparkStroke(-0.17f,0,0.17f,0,Color.Gold,0.78f,0.018f);
-                        SparkStroke(0,-0.17f,0,0.17f,Color.Gold,0.78f,0.018f);
+                        SparkStroke(-0.17f,0,0.17f,0,Color.White,0.95f,0.022f);
+                        SparkStroke(0,-0.17f,0,0.17f,Color.White,0.95f,0.022f);
                     }
                     return;
                 }
                 float age=Math.Clamp(trailAge,0,1);
-                float fade=MathF.Pow(1f-age,1.35f);
+                float fade=MathF.Pow(1f-age,firework?1.15f:1.05f);
                 if(fade<=0)return;
                 int seed=particleSeed;
                 int shape=(int)(Unit(seed+17)*3.999f);
                 int rays=firework?shape==1?44:40:11;
-                if(firework && age<0.20f)Glow(0,0,0.36f*(1-age),1,(int)(255*(1-age/0.20f)));
+                if(firework && age<0.20f)Glow(0,0,0.42f*(1-age),2,(int)(255*(1-age/0.20f)));
                 Color[] palette=[Color.FromArgb(255,188,64),Color.FromArgb(255,85,100),
                     Color.FromArgb(72,176,255),Color.FromArgb(196,100,255),Color.FromArgb(85,255,175)];
                 Color hue=palette[(int)(Unit(seed+23)*4.999f)];
@@ -3723,13 +3725,23 @@ internal sealed class LyricsCanvas : Control
                     float x0=cx*start,y0=cy*start+gravity*t0*t0;
                     if(firework && shape==2){y0*=0.55f;y1*=0.55f;}
                     float strength=(0.45f+0.55f*Unit(key+7))*fade*(0.8f+0.2f*MathF.Sin(age*25+key%17));
-                    Color col=firework?hue:Color.FromArgb(255,185+(int)(Unit(key+9)*60),70);
+                    float cooling=Math.Clamp((age-0.55f)/0.45f,0,1);
+                    Color col=firework?hue:Color.FromArgb(255,255-(int)(cooling*74),255-(int)(cooling*185));
+                    if(!firework)strength=Math.Min(1f,strength*1.38f);
                     float thickness=0.018f+0.026f*Unit(key+12);
-                    SparkStroke(x0,y0,x1,y1,col,strength,thickness);
-                    if(firework && k%7==0 && age>0.28f){float q=(age-0.28f)*0.35f;SparkStroke(x1,y1,x1+q*MathF.Cos(a+1.2f),y1+q*MathF.Sin(a+1.2f),col,strength*0.70f,0.018f);}
-                    if(k%5==0 || !firework)
+                    if(firework)
                     {
-                        Glow(x1,y1,0.085f,2,(int)(255*strength));
+                        float mid=(t0+age)*0.5f,rm=Rad(mid);
+                        float mx=cx*rm,my=cy*rm+gravity*mid*mid;
+                        if(shape==2)my*=0.55f;
+                        SparkStroke(x0,y0,mx,my,col,strength*0.65f,thickness*0.78f);
+                        SparkStroke(mx,my,x1,y1,col,strength,thickness);
+                    }
+                    else SparkStroke(x0,y0,x1,y1,col,strength,thickness);
+                    if(firework && k%7==0 && age>0.28f){float q=(age-0.28f)*0.35f;SparkStroke(x1,y1,x1+q*MathF.Cos(a+1.2f),y1+q*MathF.Sin(a+1.2f),col,strength*0.70f,0.018f);}
+                    if(k%3==0 || !firework)
+                    {
+                        Glow(x1,y1,firework?0.12f:0.105f,2,(int)(255*strength));
                         if(k%3==0 && age>0.28f && age<0.66f)
                         {
                             float s=0.09f*strength;
@@ -4095,7 +4107,7 @@ internal sealed class LyricsCanvas : Control
                                 // Bright traveling contour with a fading-width
                                 // band behind the fill, not a rectangular glow.
                                 g.SetClip(RectangleF.FromLTRB(Math.Max(rect.Left,edge-fontHeight*1.8f),rect.Top-fontHeight,edge+1,rect.Bottom+fontHeight),CombineMode.Intersect);
-                                using var pen=new Pen(Color.FromArgb((int)(127*opacity),224,255,250),Math.Max(1,fontHeight*0.037f)){LineJoin=LineJoin.Round};
+                                using var pen=new Pen(Color.FromArgb((int)(127*opacity),224,255,250),Math.Max(1,fontHeight*0.052f)){LineJoin=LineJoin.Round};
                                 g.DrawPath(pen,path);
                             }
                         }
