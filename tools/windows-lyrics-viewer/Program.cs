@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.40";
+        Text = "Melisma Universal · Windows v0.6.41";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -2248,10 +2248,12 @@ internal sealed class LyricsCanvas : Control
         }
 
         var style = _display.ResolveAnimation(frame.TrackEpoch);
+        var vocalOwners=inGap?Array.Empty<int>():VocalOwners(frame,frame.LyricPositionMs,active);
         AnimationDiagnostic=$"Selected: {_display.AnimationStyle}; resolved: {style}; line: {active+1}; {(inGap?"interlude":"painting")}";
         for (int index = 0; index < _planned.Count; index++)
         {
-            if (_display.MinimalMode && index < active) continue;
+            bool singing=vocalOwners.Contains(index);
+            if (_display.MinimalMode && index < active && !singing) continue;
             var layout = _planned[index];
             float y = Height * AndroidInterludeRow.FocusFraction +
                 _lineCenters[index] - anchor;
@@ -2270,7 +2272,7 @@ internal sealed class LyricsCanvas : Control
             // timestamp seen. In a true interlude it dims while the next
             // (already visible) line stays legible but NOT cyan.
             float emphasis = inGap ? 0f :
-                index == active ? eased :
+                index == active ? eased : singing ? 0.82f :
                 animate && index == _transitionFrom ? 1f - eased : 0f;
             var baseColor = index < active || (inGap && index == active)
                 ? Color.FromArgb(158, 109, 133)
@@ -2279,7 +2281,7 @@ internal sealed class LyricsCanvas : Control
             var color = Blend(baseColor, Highlight, emphasis);
             var line = frame.Lines[index];
             float? playedCharacters = null;
-            if (!inGap && index == active && line.Words is { Count: > 0 })
+            if (singing && line.Words is { Count: > 0 })
             {
                 var cursor=HighlightCursor(line,frame.LyricPositionMs);
                 playedCharacters=Math.Clamp(cursor.Characters,0f,line.Text.Length);
@@ -2292,7 +2294,7 @@ internal sealed class LyricsCanvas : Control
             // Do not delay the beginning of word growth until 70% of the
             // line scroll animation: that gate suddenly switched from the
             // base font to the enlarged overlay mid-word (a visible pop).
-            AnimatedWord? animated = !inGap && index == active &&
+            AnimatedWord? animated = singing &&
                 LyricAnimationMotion.RequiresWordGeometry(style) && !LyricAnimationMotion.IsEnergy(style)
                     ? LocateAnimatedWord(layout, line, frame.LyricPositionMs)
                     : null;
@@ -2330,7 +2332,7 @@ internal sealed class LyricsCanvas : Control
         if (style == MelismaLyricAnimation.SoapBubbles)
             DrawSoapBubbles(g, frame, anchor, reveal);
         if (LyricAnimationMotion.IsEnergy(style))
-            DrawContinuousEnergy(g,frame,active,anchor,reveal,style,inGap);
+            DrawContinuousEnergy(g,frame,active,anchor,reveal,style,inGap,vocalOwners);
         g.Restore(textClip);
         DrawSourceCredit(g, frame);
         DrawIdleTakeover(g);
@@ -3304,13 +3306,46 @@ internal sealed class LyricsCanvas : Control
 
     // Locate the effect independently of active-word highlighting, so brief
     // gaps and changes in the active-word index cannot reset its animation.
+    private static int[] VocalOwners(LyricFrame frame,long pos,int primary)
+    {
+        if(primary<0 || primary>=frame.Lines.Count)return [];
+        // Keep scroll focus separate from actual vocal activity.
+        // A previous line may still have a genuine timed vocal.
+        var result=new List<int>{primary};
+        for(int i=primary-1;i>=0;i--)
+        {
+            if(LyricAnimationMotion.ExplicitVocalAt(frame.Lines[i].Words,pos,w=>w.AtMs,w=>w.EndMs))
+            {
+                result.Add(i);
+                if(result.Count==2)break; // bounded two-voice presentation
+            }
+        }
+        return result.ToArray();
+    }
+
     private void DrawContinuousEnergy(Graphics g,LyricFrame frame,int active,float anchor,
-        float opacity,MelismaLyricAnimation style,bool inGap)
+        float opacity,MelismaLyricAnimation style,bool inGap,int[] vocalOwners)
     {
         if(active<0 || active>=_planned.Count)return;
         long pos=frame.LyricPositionMs;
+        bool gas=style==MelismaLyricAnimation.ColorfulGasCloud;
+        int count=gas?18:11,step=gas?65:40;
+        // Each historical sample carries the same owners as its original
+        // lyric time, including a concurrently sung earlier line.
+        var histories=new List<(long when,int[] owners,float age)>(count);
+        var needed=new HashSet<int>(vocalOwners);
+        int historicalPrimary=active;
+        for(int n=1;n<=count;n++)
+        {
+            long when=pos-n*(long)step;
+            while(historicalPrimary>0 && frame.Lines[historicalPrimary].AtMs>when)historicalPrimary--;
+            if(frame.Lines[historicalPrimary].AtMs>when || LyricsInterlude.Around(frame.Lines,when).HasValue)continue;
+            var owners=VocalOwners(frame,when,historicalPrimary);
+            histories.Add((when,owners,n/(float)(count+1)));
+            needed.UnionWith(owners);
+        }
         var keys=new List<(int line,int word,long start)>();
-        for(int l=Math.Max(0,active-3);l<=active;l++)
+        foreach(int l in needed)
         {
             if(frame.Lines[l].Words is not { Count:>0 } ws)continue;
             for(int k=0;k<ws.Count;k++)
@@ -3376,7 +3411,7 @@ internal sealed class LyricsCanvas : Control
             float p=cursor.Progress;
             // Current highlighted line remains alive even after its last word ends.
             // Historical samples still expire naturally.
-            float fade=owner==active && !inGap?1f:LyricAnimationMotion.EnergyTail(when,end,next);
+            float fade=1f;
             if(fade<=0)return null;
             float x=to.Ink.Left+to.Ink.Width*p;
             float speed=p<1?to.Ink.Width/Math.Max(1,to.Font)*1000f/Math.Max(1,to.End-to.Start):0;
@@ -3386,26 +3421,23 @@ internal sealed class LyricsCanvas : Control
                 float t=LyricAnimationMotion.EnergyEase((when-to.Start)/Math.Clamp(duration*0.35f,1f,70f));
                 x=prior.Ink.Right+(x-prior.Ink.Right)*t;
             }
-            else if(owner!=active || inGap)fade*=LyricAnimationMotion.EnergyEase((when-to.Start)/55f);
+            else if(owner!=active)fade*=0.65f+0.35f*LyricAnimationMotion.EnergyEase((when-to.Start)/55f);
             return (to,x,fade,speed,p);
         }
-        var head=inGap?null:Sample(pos,active);
+        var heads=vocalOwners.Select(owner=>Sample(pos,owner))
+            .Where(v=>v.HasValue).Select(v=>v!.Value).ToList();
         var selected=HighlightCursor(frame.Lines[active],pos);
-        AnimationDiagnostic+=$"; word {selected.Word+1}, {selected.Progress:P0}; {(head.HasValue?"head ready":inGap?"head suppressed in interlude":selected.Word<0?"awaiting word timing":"no usable word geometry")}";
+        AnimationDiagnostic+=$"; word {selected.Word+1}, {selected.Progress:P0}; heads {heads.Count}/{vocalOwners.Length}; {(inGap?"interlude":heads.Count==0?"no usable word geometry":"head ready")}";
         var particles=new List<(EnergyTarget target,float x,float alpha,float age)>();
-        bool gas=style==MelismaLyricAnimation.ColorfulGasCloud;
-        int count=gas?18:11,step=gas?65:40;
-        for(int n=count;n>=1;n--)
+        foreach(var h in histories.AsEnumerable().Reverse())
         {
-            long age=n*(long)step;
-            long when=pos-age;
-            int owner=active;
-            while(owner>0 && frame.Lines[owner].AtMs>when)owner--;
-            if(frame.Lines[owner].AtMs>when)continue;
-            if(Sample(when,owner) is {} p)
-                particles.Add((p.target,p.x,p.alpha*(owner==active?1f:0.48f),age/(float)((count+1)*step)));
+            foreach(int owner in h.owners)
+            {
+                if(Sample(h.when,owner) is {} p)
+                    particles.Add((p.target,p.x,p.alpha*(vocalOwners.Contains(owner)?1f:0.48f),h.age));
+            }
         }
-        if(head==null && particles.Count==0)return;
+        if(heads.Count==0 && particles.Count==0)return;
         RectangleF bounds=RectangleF.Empty;
         void Include(EnergyTarget v,float x,float extent)
         {
@@ -3414,7 +3446,7 @@ internal sealed class LyricsCanvas : Control
                 f*extent*2,f*5.6f);
             bounds=bounds.IsEmpty?b:RectangleF.Union(bounds,b);
         }
-        if(head is {} h)Include(h.target,h.x,gas?4.5f:3.6f);
+        foreach(var h in heads)Include(h.target,h.x,gas?4.5f:3.6f);
         foreach(var p in particles)Include(p.target,p.x,gas?3.3f:2.1f);
         bounds=RectangleF.Intersect(bounds,LyricsArea);
         if(bounds.Width<2 || bounds.Height<2){AnimationDiagnostic+="; outside viewport";return;}
@@ -3434,15 +3466,16 @@ internal sealed class LyricsCanvas : Control
             foreach(var p in particles)
             {
                 float y=p.target.Ink.Top+p.target.Ink.Height/2-bounds.Top;
-                DrawEnergyMarker(lg,style,p.x-bounds.Left,y,p.target.Font,0,0,pos,
-                    p.alpha,trailAge:p.age);
+                DrawEnergyMarker(lg,style,p.x-bounds.Left,y,p.target.Font*(p.target.Line==active?1f:0.78f),0,0,pos,
+                    p.alpha*(p.target.Line==active?1f:0.65f),trailAge:p.age);
             }
-            if(head is {} v && v.alpha>0)
+            foreach(var v in heads)
             {
-                float f=Math.Max(1,v.target.Font);
+                if(v.alpha<=0)continue;
+                float f=Math.Max(1,v.target.Font*(v.target.Line==active?1f:0.78f));
                 float angle=-MathF.Atan(v.speed/4f)*180f/MathF.PI;
                 float y=v.target.Ink.Top+v.target.Ink.Height/2-bounds.Top;
-                DrawEnergyMarker(lg,style,v.x-bounds.Left,y,f,f*2.0f,angle,pos,v.alpha,
+                DrawEnergyMarker(lg,style,v.x-bounds.Left,y,f,f*2.0f,angle,pos,v.alpha*(v.target.Line==active?1f:0.65f),
                     intensity:0.60f+0.40f*v.progress);
             }
         }
