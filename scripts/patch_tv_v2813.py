@@ -90,6 +90,23 @@ internal fun flameTravel(progress: Float, durationMs: Float, distanceInFonts: Fl
     return effectEase(t) to angle.coerceIn(-85f, 85f)
 }
 
+internal fun isEnergy(s: WordEffect): Boolean =
+    s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD
+
+internal fun energyTransition(elapsed: Float, duration: Float): Float =
+    (elapsed / (duration*0.78f).coerceIn(1f,180f)).coerceIn(0f,1f)
+
+internal fun energyStretch(t: Float): Float =
+    kotlin.math.sin(Math.PI.toFloat()*t.coerceIn(0f,1f))*0.85f
+
+internal fun energyAngle(t: Float,duration: Float,distanceInFonts: Float): Float {
+    val speed=distanceInFonts*1000f/(duration*0.78f).coerceIn(1f,180f)*6f*t*(1f-t)
+    return (-kotlin.math.atan(speed/4f)*180f/Math.PI.toFloat()).coerceIn(-85f,85f)
+}
+internal fun energyTail(pos: Long,end: Long,next: Long): Float =
+    if(pos<=end || (next>=end && next-end<=180)) 1f
+    else 1f-effectEase((pos-end)/140f)
+
 internal const val BUBBLE_LIFETIME_MS = 1800
 internal const val MAX_VISIBLE_BUBBLES = 18
 
@@ -151,6 +168,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             layout.document.kind == LyricsKind.SYLLABLE && !userScrolling) {
             drawSoapBubbles(canvas, positionMs)
         }
+        if (isEnergy(wordEffect) && layout.document.kind == LyricsKind.SYLLABLE &&
+            !userScrolling) drawContinuousEnergy(canvas,positionMs)
     }''', 1),
     ("    private fun drawActiveUnit(", '''    // Same timed gradient and original glyph geometry, no layout/transport changes.
     private fun drawEffectUnit(
@@ -256,34 +275,86 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         }
     }
 
-    private fun drawEnergyMarker(canvas: Canvas, line: LineLayout, font: Float,
-                                 positionMs: Int, opacity: Float) {
-        val i = line.units.indexOfFirst {
-            LyricsAnim.stateOf(positionMs, it.startMs, it.endMs) == LyricsAnim.State.ACTIVE
+    private data class EnergyTarget(val line: LineLayout,val unit: PlacedUnit,
+                                    val font: Float,val y: Float)
+
+    // One effect timeline, independent of word selection and lyric fill.
+    // Keep the last target through short pauses and stretch into its successor.
+    private fun drawContinuousEnergy(canvas: Canvas,positionMs: Int) {
+        if(activeIndex<0 || activeIndex>=layout.lines.size ||
+            layout.lines[activeIndex].isInterlude)return
+        var current: EnergyTarget?=null
+        var prior: EnergyTarget?=null
+        var nextStart=Long.MAX_VALUE
+        val pos=positionMs.toLong()
+        for(l in (activeIndex-1).coerceAtLeast(0)..(activeIndex+1).coerceAtMost(layout.lines.lastIndex)) {
+            val line=layout.lines[l]
+            if(line.isInterlude || line.role==LineRole.BACKGROUND)continue
+            val font=layout.metrics.fontSizeFor(line.role)
+            val source=layout.metrics.paintFor(line.role)
+            for(u in line.units) {
+                if(u.text.isBlank() || u.endMs<=u.startMs)continue
+                if(u.startMs<=positionMs) {
+                    prior=current
+                    current=EnergyTarget(line,u,font,line.top-scrollY+u.baseline+
+                        (source.ascent()+source.descent())*0.5f)
+                } else {
+                    nextStart=minOf(nextStart,u.startMs.toLong())
+                    break
+                }
+            }
         }
-        if (i < 0) return
-        val u = line.units[i]
-        val p = LyricsAnim.progressOf(positionMs, u.startMs, u.endMs)
-        val (travel,angle)=flameTravel(p,(u.endMs-u.startMs).coerceAtLeast(1).toFloat(),
-            u.width*0.70f/font.coerceAtLeast(1f))
-        val x=if(wordEffect==WordEffect.FIREBALL)
-            u.x+u.width*(0.15f+travel*0.70f) else u.centerX
-        val source=layout.metrics.paintFor(line.role)
-        val y=u.baseline+(source.ascent()+source.descent())*0.5f+
-            if(wordEffect==WordEffect.FIREBALL)font*0.22f else 0f
+        val to=current ?: return
+        val fade=energyTail(pos,to.unit.endMs.toLong(),nextStart)
+        if(fade<=0f)return
+        val from=prior
+        val linked=from!=null && to.unit.startMs>=from.unit.startMs &&
+            to.unit.startMs.toLong()-from.unit.endMs.toLong()<=180
+        val duration=minOf((to.unit.endMs-to.unit.startMs).toLong(),
+            if(nextStart==Long.MAX_VALUE)Long.MAX_VALUE else (nextStart-to.unit.startMs).coerceAtLeast(1)).coerceAtLeast(1).toFloat()
+        val raw=if(linked)energyTransition((pos-to.unit.startMs).toFloat(),duration) else 1f
+        val t=effectEase(raw)
+        val alpha=fade*(if(linked)1f else effectEase((pos-to.unit.startMs)/65f))
+        if(alpha<=0f)return
+        fun render(v:EnergyTarget,x:Float,width:Float,angle:Float,weight:Float) {
+            val font=v.font.coerceAtLeast(1f)
+            val rowTop=v.line.top-scrollY+v.unit.gradientTop
+            val rowBottom=rowTop+v.unit.gradientHeight
+            val left=(contentLeftPx+x-width/2f-font*0.50f).coerceAtLeast(contentLeftPx)
+            val right=(contentLeftPx+x+width/2f+font*0.50f).coerceAtMost(contentLeftPx+layout.widthPx)
+            val top=rowTop.coerceAtLeast(0f)
+            val bottom=rowBottom.coerceAtMost(viewportHeight)
+            if(right-left<2f || bottom-top<2f || weight<=0f)return
+            drawEnergyAt(canvas,contentLeftPx+x,v.y+
+                (if(wordEffect==WordEffect.FIREBALL)font*0.20f else 0f),
+                font,width,angle,positionMs,alpha*weight,
+                (width/(font*1.85f)).coerceIn(1f,4f),left,top,right,bottom)
+        }
+        val cx=to.unit.centerX
+        if(linked && from!=null && raw<1f) {
+            val px=from.unit.centerX
+            if(from.line.index==to.line.index && abs(from.unit.baseline-to.unit.baseline)<to.font*0.4f) {
+                val dx=cx-px
+                val width=from.unit.width+(to.unit.width-from.unit.width)*t+
+                    abs(dx)*energyStretch(raw)
+                render(to,px+dx*t,width,energyAngle(raw,duration,dx/to.font.coerceAtLeast(1f)),1f)
+            } else {
+                // Keep row changes local: no huge diagonal streak over other words.
+                render(from,px,from.unit.width,0f,1f-t)
+                render(to,cx,to.unit.width,0f,t)
+            }
+        } else render(to,cx,to.unit.width,0f,1f)
+    }
+
+    private fun drawEnergyAt(canvas:Canvas,x:Float,y:Float,font:Float,width:Float,
+                             angle:Float,positionMs:Int,opacity:Float,stretch:Float,
+                             left:Float,top:Float,right:Float,bottom:Float) {
         val time=positionMs/1000f
-        // Composite one entire effect at half opacity; individual glows and
-        // strokes may overlap inside the layer without hiding the text.
-        val left=(u.x-font*0.40f).coerceAtLeast(0f)
-        val right=(u.x+u.width+font*0.40f).coerceAtMost(layout.widthPx)
-        val top=u.gradientTop
-        val bottom=top+u.gradientHeight
-        if(right-left<2f || bottom-top<2f)return
-        val layerAlpha=(127f*opacity).toInt().coerceIn(0,127)
-        val layer=canvas.saveLayerAlpha(left,top,right,bottom,layerAlpha)
+        val layer=canvas.saveLayerAlpha(left,top,right,bottom,
+            (127f*opacity).toInt().coerceIn(0,127))
         canvas.clipRect(left,top,right,bottom)
         canvas.translate(x,y)
-        canvas.scale(font,font)
+        canvas.scale(font*(if(wordEffect==WordEffect.ELECTRICITY)1f else stretch),font)
         paint.reset()
         paint.isAntiAlias = true
         fun tint(r:Int,g:Int,b:Int,a:Int):Int =
@@ -318,10 +389,11 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 // narrow filaments give volume without an outlined flame icon.
                 for(j in 17 downTo 0) {
                     val t=j/17f
-                    val wave=(kotlin.math.sin(t*8f-time*8f)+0.45f*kotlin.math.sin(t*19f+time*5f))*t*0.12f
+                    val wave=(kotlin.math.sin(t*8f-time*8f)+0.45f*kotlin.math.sin(t*19f+time*5f)+0.22f*kotlin.math.sin(t*37f-time*11f))*t*0.22f
                     val radius=(0.30f+0.18f*kotlin.math.sin(t*Math.PI.toFloat()))*(1f-t*0.65f)
                     glow(wave,-length*t,radius*1.55f,0,(210f*(1f-t)).toInt())
                     if(j%2==0) glow(wave*0.7f,-length*t,radius*0.76f,1,(220f*(1f-t)).toInt())
+                    if(j%3==0)glow(wave+kotlin.math.sin(t*23f-time*9f)*radius*0.65f,-length*t,radius*0.95f,0,(145f*(1f-t)).toInt())
                 }
                 for(k in 0..2) {
                     energyPath.reset()
@@ -345,8 +417,8 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 }
             }
             WordEffect.ELECTRICITY -> {
-                val half=(u.width/font*0.52f).coerceIn(0.22f,5f)
-                val tick=time*5f
+                val half=(width/font*0.54f).coerceIn(0.30f,7f)
+                val tick=time*6.5f
                 val epoch=kotlin.math.floor(tick).toInt()
                 val blend=effectEase(tick-epoch)
                 fun noise(seed:Int):Float {
@@ -360,54 +432,61 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     val a=noise(epoch*131+k*37)
                     return a+(noise((epoch+1)*131+k*37)-a)*blend
                 }
-                fun px(k:Int):Float=(k/24f*2f-1f)*half
-                fun py(k:Int,arc:Int):Float {
-                    val t=k/24f
-                    val arch=kotlin.math.sin(t*Math.PI.toFloat())
-                    return (arc-1)*0.23f*arch+jitter(k+arc*67)*0.15f+
-                        jitter(k/3+arc*29+80)*0.11f
-                }
-                for(arc in 0..2) {
-                    energyPath.reset()
-                    energyPath.moveTo(px(0),py(0,arc))
-                    for(k in 1..24)energyPath.lineTo(px(k),py(k,arc))
-                    stroke(tint(10,75,255,130),0.21f)
-                    stroke(tint(20,155,255,225),0.090f)
-                    stroke(tint(125,220,255,250),0.040f)
-                    stroke(tint(245,255,255,255),0.018f)
-                    for(b in 0..3) {
-                        val k=3+b*6
-                        val x0=px(k);val y0=py(k,arc)
-                        val dx=(if(b%2==0)-1f else 1f)*minOf(0.75f,half*0.5f)
-                        val dy=(if((b+arc)%2==0)-1f else 1f)*
-                            (0.20f+0.15f*(jitter(k+95)+1f))
-                        energyPath.reset()
-                        energyPath.moveTo(x0,y0)
-                        energyPath.lineTo(x0+dx*0.22f,y0+dy*0.20f)
-                        energyPath.lineTo(x0+dx*0.45f,y0+dy*0.14f)
-                        energyPath.lineTo(x0+dx*0.60f,y0+dy*0.68f)
-                        energyPath.lineTo(x0+dx,y0+dy)
-                        stroke(tint(18,145,255,125),0.082f)
-                        stroke(tint(175,235,255,235),0.018f)
-                        if(b%2==0) {
-                            energyPath.reset()
-                            energyPath.moveTo(x0+dx*0.45f,y0+dy*0.14f)
-                            energyPath.lineTo(x0+dx*0.75f,y0-dy*0.13f)
-                            energyPath.lineTo(x0+dx*0.95f,y0-dy*0.30f)
-                            stroke(tint(155,225,255,195),0.013f)
+                // Packed arrays avoid allocating a Point object for every vertex.
+                fun bolt(ax:Float,ay:Float,bx:Float,by:Float,depth:Int,seed:Int,roughness:Float):FloatArray {
+                    val count=1 shl depth
+                    val pts=FloatArray((count+1)*2)
+                    pts[0]=ax;pts[1]=ay;pts[count*2]=bx;pts[count*2+1]=by
+                    var step=count
+                    var rough=roughness
+                    while(step>1) {
+                        var k=0
+                        while(k<count) {
+                            val a=k*2;val b=(k+step)*2;val m=(k+step/2)*2
+                            val dx=pts[b]-pts[a];val dy=pts[b+1]-pts[a+1]
+                            val z=jitter(seed+k*19+step*71)*rough
+                            pts[m]=(pts[a]+pts[b])*0.5f-dy*z
+                            pts[m+1]=(pts[a+1]+pts[b+1])*0.5f+dx*z
+                            k+=step
                         }
-                        glow(x0+dx,y0+dy,0.095f,4,180)
+                        rough*=0.84f
+                        step/=2
                     }
+                    return pts
                 }
-                for(k in 0..6) {
-                    val t=(time*0.9f+k/7f)%1f
-                    val xx=(t*2f-1f)*half
-                    val yy=jitter(k+210)*0.34f
-                    glow(xx,yy,0.12f,3,145)
-                    glow(xx,yy,0.038f,2,245)
+                fun channel(pts:FloatArray,strength:Float) {
+                    energyPath.reset()
+                    energyPath.moveTo(pts[0],pts[1])
+                    var k=2
+                    while(k<pts.size) {
+                        energyPath.lineTo(pts[k],pts[k+1])
+                        k+=2
+                    }
+                    stroke(tint(18,72,255,(92*strength).toInt()),0.22f)
+                    stroke(tint(31,133,255,(190*strength).toInt()),0.092f)
+                    stroke(tint(122,212,255,(255*strength).toInt()),0.036f)
+                    stroke(tint(245,255,255,(255*strength).toInt()),0.012f)
                 }
-                glow(half*0.92f,0f,0.39f,3,235)
-                glow(half*0.92f,0f,0.11f,2,255)
+                val main=bolt(-half,0.05f,half,-0.10f,6,17,0.34f)
+                channel(main,1f)
+                for(b in 0..5) {
+                    val k=(6+b*10)*2
+                    val ax=main[k];val ay=main[k+1]
+                    val sign=if(b%2==0)-1f else 1f
+                    val ex=(ax+half*jitter(500+b)*0.55f).coerceIn(-half,half)
+                    val ey=sign*(0.30f+0.20f*abs(jitter(610+b)))
+                    val branch=bolt(ax,ay,ex,ey,4,133+b*71,0.48f)
+                    channel(branch,0.72f)
+                    val tx=branch[16];val ty=branch[17]
+                    channel(bolt(tx,ty,(tx+half*0.20f*jitter(710+b)).coerceIn(-half,half),
+                        ty-sign*0.24f,3,881+b*19,0.46f),0.43f)
+                    glow(ex,ey,0.16f,3,155)
+                    glow(ex,ey,0.045f,2,235)
+                }
+                for(k in 1 until 64 step 7) {
+                    glow(main[k*2],main[k*2+1],0.18f,3,125)
+                    glow(main[k*2],main[k*2+1],0.039f,2,210)
+                }
             }
             WordEffect.ATOMIC_FIELD -> {
                 // A stylized atom with volumetric light, delicate orbital arcs
@@ -420,9 +499,9 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         0.105f,if(j%2==0)1 else 4,135)
                 }
                 glow(0f,0f,0.20f,2,255)
-                for(orbit in 0..2) {
+                for(orbit in 0..3) {
                     canvas.save()
-                    canvas.rotate(orbit*60f+time*12f)
+                    canvas.rotate(orbit*47f+time*12f)
                     val rx=0.90f+orbit*0.09f
                     val ry=0.30f+orbit*0.04f
                     val phase=time*(2.4f+orbit*0.6f)+orbit*2.1f
@@ -442,7 +521,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     glow(ex,ey,0.095f,2,255)
                     canvas.restore()
                 }
-                for(j in 0..11) {
+                for(j in 0..19) {
                     val phase=time*(0.45f+j*0.025f)+j*2.39996f
                     glow(kotlin.math.cos(phase)*(0.65f+j*0.035f),
                         kotlin.math.sin(phase)*(0.20f+j*0.022f),
@@ -457,11 +536,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
     private fun drawWordMarker(
         canvas: Canvas, line: LineLayout, fontSize: Float, positionMs: Int, opacity: Float,
     ) {
-        if (wordEffect == WordEffect.FIREBALL || wordEffect == WordEffect.ELECTRICITY ||
-            wordEffect == WordEffect.ATOMIC_FIELD) {
-            drawEnergyMarker(canvas, line, fontSize, positionMs, opacity)
-            return
-        }
+        if (isEnergy(wordEffect)) return // drawn once, after all text
         if (wordEffect != WordEffect.BOUNCING_BALL && wordEffect != WordEffect.UNDERLINE) return
         val i = line.units.indexOfFirst {
             LyricsAnim.stateOf(positionMs, it.startMs, it.endMs) == LyricsAnim.State.ACTIVE
@@ -533,6 +608,14 @@ class WordEffectsTest {
         assertEquals(0f, flameTravel(1f, 500f, 3f).second, 0.001f)
         assertTrue(kotlin.math.abs(flameTravel(0.3f,120f,3f).second) >
             kotlin.math.abs(flameTravel(0.3f,500f,3f).second))
+    }
+    @Test fun continuousEnergyHandoffs() {
+        assertEquals(0f,energyTransition(0f,200f),0.001f)
+        assertEquals(1f,energyTransition(200f,200f),0.001f)
+        assertTrue(energyStretch(0.5f)>0.8f)
+        assertEquals(0f,energyStretch(1f),0.001f)
+        assertEquals(1f,energyTail(1050,1000,1100),0.001f)
+        assertEquals(0f,energyTail(1200,1000,2000),0.001f)
     }
     @Test fun motionClamped() {
         assertEquals(0f, effectEase(-1f), 0.001f)
