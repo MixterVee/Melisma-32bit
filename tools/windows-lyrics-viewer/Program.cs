@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.37";
+        Text = "Melisma Universal · Windows v0.6.38";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -3456,6 +3456,51 @@ internal sealed class LyricsCanvas : Control
 
     // Shared visual design with Android: soft radial falloff instead of
     // solid icons; branches, filaments and orbit traces above the glyphs.
+    // Small precomputed fractal-density sprites. Generated once, then reused
+    // for all renderers. The radial envelope is zero at the texture boundary.
+    private static readonly Lazy<Bitmap[]> EnergyTextures = new(() =>
+    {
+        const int size=64;
+        Color[] palette=[Color.FromArgb(255,82,12),Color.FromArgb(255,216,75),
+            Color.FromArgb(52,146,255),Color.FromArgb(191,69,255),
+            Color.FromArgb(255,68,153),Color.FromArgb(25,223,218),
+            Color.FromArgb(255,178,43),Color.FromArgb(110,245,94)];
+        float Hash(int x,int y,int seed)
+        {
+            unchecked {uint v=(uint)(x*374761393+y*668265263+seed*1274126177);
+                v=(v^(v>>13))*1274126177u;return (v&65535u)/65535f;}
+        }
+        float Noise(float x,float y,int seed)
+        {
+            int ix=(int)MathF.Floor(x),iy=(int)MathF.Floor(y);
+            float fx=x-ix,fy=y-iy;fx=fx*fx*(3-2*fx);fy=fy*fy*(3-2*fy);
+            float a=Hash(ix,iy,seed),b=Hash(ix+1,iy,seed),
+                c=Hash(ix,iy+1,seed),d=Hash(ix+1,iy+1,seed);
+            return (a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;
+        }
+        var result=new Bitmap[palette.Length*3];
+        for(int k=0;k<result.Length;k++)
+        {
+            var bmp=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            Color col=palette[k/3];int seed=k%3+11;
+            for(int y=0;y<size;y++)for(int x=0;x<size;x++)
+            {
+                float u=(x+0.5f)/size*2-1,v=(y+0.5f)/size*2-1;
+                float env=Math.Clamp(1-u*u-v*v,0,1);
+                float n=0.52f*Noise(u*3+8,v*3+8,seed)+
+                    0.29f*Noise(u*7+19,v*7+19,seed+7)+
+                    0.19f*Noise(u*15+37,v*15+37,seed+13);
+                float density=Math.Clamp((n-0.18f)*1.65f,0,1);
+                int alpha=(int)(255*env*env*density);
+                float hot=Math.Clamp((n-0.60f)*1.9f,0,0.65f);
+                bmp.SetPixel(x,y,Color.FromArgb(alpha,(int)(col.R+(255-col.R)*hot),
+                    (int)(col.G+(255-col.G)*hot),(int)(col.B+(255-col.B)*hot)));
+            }
+            result[k]=bmp;
+        }
+        return result;
+    });
+
     private static void DrawEnergyMarker(Graphics g, MelismaLyricAnimation style,
         float x,float y,float font,float width,float angle,long positionMs,float opacity,float trailAge=-1f,float intensity=1f)
     {
@@ -3492,6 +3537,36 @@ internal sealed class LyricsCanvas : Control
                 };
                 g.FillEllipse(light,dx-r,dy-r,2*r,2*r);
             }
+            using var textureAlpha=new System.Drawing.Imaging.ImageAttributes();
+            void Puff(float dx,float dy,float rx,float ry,int kind,int variant,float a,float rotation)
+            {
+                if(a<=0)return;
+                var bmp=EnergyTextures.Value[kind*3+variant%3];
+                textureAlpha.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix{
+                    Matrix33=Math.Clamp(a*opacity,0,1)});
+                var state=g.Save();
+                try
+                {
+                    // Draw at native pixel scale within the normalized coordinate
+                    // system to retain subpixel precision even for small puffs.
+                    g.TranslateTransform(dx,dy);g.RotateTransform(rotation);
+                    g.ScaleTransform(rx/32f,ry/32f);
+                    g.DrawImage(bmp,new Rectangle(-32,-32,64,64),0,0,64,64,GraphicsUnit.Pixel,textureAlpha);
+                }
+                finally {g.Restore(state);}
+            }
+            void Cloud(float age,float fade,float phase)
+            {
+                float spread=0.48f+age*0.75f;
+                for(int k=0;k<5;k++)
+                {
+                    float a=phase*1.6f+k*2.39996f;
+                    int color=3+((int)(phase*0.35f+10000)+k)%5;
+                    Puff(MathF.Cos(a)*spread*0.68f,MathF.Sin(a)*spread*0.37f-age*0.35f,
+                        spread*(0.83f+k%2*0.18f),spread*0.72f,color,k,
+                        fade*0.72f,a*40f);
+                }
+            }
             void Stroke(Color c,float w)
             {
                 pen.Color=c;pen.Width=w;g.DrawPath(pen,path);
@@ -3511,10 +3586,11 @@ internal sealed class LyricsCanvas : Control
                 float age=Math.Clamp(trailAge,0,1),fade=(1-age)*(1-age);
                 float phase=positionMs/1000f-age*0.48f;
                 float drift=MathF.Sin(phase*13+age*17)*age*0.45f;
-                if(style==MelismaLyricAnimation.Fireball)
+                if(style==MelismaLyricAnimation.ColorfulGasCloud) Cloud(age,fade,phase);
+                else if(style==MelismaLyricAnimation.Fireball)
                 {
-                    Glow(drift,-age*0.8f,0.25f+age*0.42f,0,(int)(170*fade));
-                    Glow(drift*0.6f,-age*0.62f,0.12f+age*0.15f,1,(int)(210*fade));
+                    Puff(drift,-age*0.8f,0.32f+age*0.40f,0.50f+age*0.20f,0,1,fade*0.85f,phase*40);
+                    Puff(drift*0.6f,-age*0.62f,0.19f+age*0.15f,0.32f,1,2,fade*0.90f,phase*25);
                     for(int k=0;k<3;k++)
                     {
                         float a=k*2.4f+phase*9;
@@ -3524,7 +3600,7 @@ internal sealed class LyricsCanvas : Control
                 }
                 else if(style==MelismaLyricAnimation.AtomicField)
                 {
-                    Glow(drift,0,0.30f+age*0.38f,3,(int)(115*fade));
+                    Puff(drift,0,0.35f+age*0.45f,0.30f+age*0.30f,2,1,fade*0.85f,phase*32);
                     for(int k=0;k<4;k++)
                     {
                         float a=phase*(3+k*0.35f)+k*1.6f;
@@ -3552,41 +3628,27 @@ internal sealed class LyricsCanvas : Control
                 {
                     g.RotateTransform(angle);
                     float length=0.85f+Math.Abs(angle)/85f*0.85f;
-                    for(int k=21;k>=0;k--)
+                    for(int k=13;k>=0;k--)
                     {
-                        float t=k/21f;
-                        float wave=(MathF.Sin(t*8-time*8)+0.45f*MathF.Sin(t*19+time*5)+0.22f*MathF.Sin(t*37-time*11))*t*0.22f;
-                        float radius=(0.30f+0.18f*MathF.Sin(t*MathF.PI))*(1-t*0.65f);
-                        Glow(wave,-length*t,radius*1.55f,0,(int)(210*(1-t)));
-                        if(k%2==0)Glow(wave*0.7f,-length*t,radius*0.76f,1,(int)(220*(1-t)));
-                        if(k%3==0)Glow(wave+MathF.Sin(t*23-time*9)*radius*0.65f,-length*t,radius*0.95f,0,(int)(145*(1-t)));
+                        float t=k/13f;
+                        float wave=(MathF.Sin(t*8-time*8)+0.45f*MathF.Sin(t*19+time*5))*t*0.20f;
+                        float r=(0.37f+0.18f*MathF.Sin(t*MathF.PI))*(1-t*0.72f);
+                        Puff(wave,-length*t,r*1.45f,r*1.8f,0,k,0.90f*(1-t*0.75f),wave*80);
+                        if(k%2==0)Puff(wave*0.6f,-length*t,r*0.85f,r*1.25f,1,k,0.95f*(1-t),wave*40);
                     }
-                    var points=new PointF[13];
-                    for(int k=0;k<2;k++)
+                    Glow(0,0,0.43f,1,230);Glow(0,0,0.22f,2,255);Glow(0,0,0.09f,2,255);
+                    for(int k=0;k<11;k++)
                     {
-                        for(int n=0;n<=12;n++)
-                        {
-                            float t=n/12f;
-                            points[n]=new PointF((k-1)*0.08f*t+
-                                MathF.Sin(t*13-time*7+k*2.1f)*t*0.15f,
-                                -length*t*(0.72f+k*0.12f));
-                        }
-                        path.Reset();path.AddLines(points);
-                        Stroke(Tint(255,126,30,36),0.065f);
-                        Stroke(Tint(255,215,135,90),0.018f);
-                    }
-                    Glow(0,0,0.60f,0,205);Glow(0,0,0.32f,1,255);Glow(0,0,0.13f,2,255);
-                    for(int k=0;k<7;k++)
-                    {
-                        float t=(time*0.85f+k*0.157f)%1f;
+                        float t=(time*0.85f+k*0.091f)%1f;
                         Glow(MathF.Sin(k*2.4f+time*3)*t*0.34f,-length*t,
-                            0.034f+0.025f*(1-t),1,(int)((1-t)*150));
+                            0.048f+0.035f*(1-t),1,(int)((1-t)*240));
                     }
                     break;
                 }
                 case MelismaLyricAnimation.Electricity:
                 {
                     float half=Math.Clamp(width/font*0.54f,0.30f,7f);
+                    g.TranslateTransform(-half*0.65f,0);
                     float tick=time*9f;int epoch=(int)MathF.Floor(tick);
                     float blend=Ease(tick-epoch);
                     float Jitter(int k)
@@ -3617,10 +3679,10 @@ internal sealed class LyricsCanvas : Control
                     void Channel(PointF[] pts,float strength)
                     {
                         path.Reset();path.AddLines(pts);
-                        Stroke(Tint(18,72,255,(int)(92*strength)),0.22f);
-                        Stroke(Tint(31,133,255,(int)(190*strength)),0.092f);
+                        Stroke(Tint(18,72,255,(int)(55*strength)),0.18f);
+                        Stroke(Tint(31,133,255,(int)(135*strength)),0.065f);
                         Stroke(Tint(122,212,255,(int)(255*strength)),0.036f);
-                        Stroke(Tint(245,255,255,(int)(255*strength)),0.012f);
+                        Stroke(Tint(255,255,255,(int)(255*strength)),0.019f);
                     }
                     var main=Bolt(new(-half,0.05f),new(half,-0.10f),6,17,0.34f);
                     Channel(main,0.78f+intensity*0.22f);
@@ -3647,9 +3709,12 @@ internal sealed class LyricsCanvas : Control
                     }
                     break;
                 }
+                case MelismaLyricAnimation.ColorfulGasCloud:
+                    Cloud(0.12f,1f,time);break;
                 case MelismaLyricAnimation.AtomicField:
                 {
-                    Glow(0,0,0.64f,3,220);
+                    Puff(0,0,1.05f,0.72f,2,2,0.85f,time*18);
+                    Glow(0,0,0.58f,3,230);
                     for(int k=0;k<7;k++)
                     {
                         float a=k*2.39996f+time*0.7f,r=0.045f+0.012f*k;
@@ -3667,11 +3732,13 @@ internal sealed class LyricsCanvas : Control
                             float a=phase-k*0.22f,b=a-0.24f;
                             path.Reset();path.AddLine(MathF.Cos(a)*rx,MathF.Sin(a)*ry,
                                 MathF.Cos(b)*rx,MathF.Sin(b)*ry);
-                            Stroke(Tint(255,126,63,100-k*5),0.075f);
-                            Stroke(Tint(255,205,155,245-k*12),0.022f);
+                            float depth=0.5f+0.5f*MathF.Sin(a);
+                            Stroke(Tint(255,126,63,(int)((100-k*5)*(0.45f+0.55f*depth))),0.075f);
+                            Stroke(Tint(255,225,185,(int)((245-k*12)*(0.45f+0.55f*depth))),0.025f);
                         }
                         float ex=MathF.Cos(phase)*rx,ey=MathF.Sin(phase)*ry;
-                        Glow(ex,ey,0.26f,3,220);Glow(ex,ey,0.095f,2,255);
+                        float depthScale=0.75f+0.35f*(0.5f+0.5f*MathF.Sin(phase));
+                        Glow(ex,ey,0.30f*depthScale,3,235);Glow(ex,ey,0.115f*depthScale,2,255);
                         g.Restore(rotation);
                     }
                     for(int k=0;k<20;k++)
