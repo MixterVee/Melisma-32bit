@@ -657,14 +657,24 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         if(wordEffect==WordEffect.SPARKLES || wordEffect==WordEffect.FIREWORKS) {
             val firework=wordEffect==WordEffect.FIREWORKS
             if(trailAge<0f) {
-                glow(0f,0f,if(firework)0.24f else 0.46f,2,if(firework)180 else 255)
-                glow(0f,0f,if(firework)0.075f else 0.22f,2,255)
-                paint.style=Paint.Style.FILL
-                paint.color=tint(255,255,255,255)
-                canvas.drawCircle(0f,0f,0.075f,paint)
-                if(!firework) {
-                    sparkStroke(-0.17f,0f,0.17f,0f,Color.WHITE,0.95f,0.022f)
-                    sparkStroke(0f,-0.17f,0f,0.17f,Color.WHITE,0.95f,0.022f)
+                if(firework) {
+                    glow(0f,0f,0.24f,2,180)
+                    glow(0f,0f,0.075f,2,255)
+                    paint.style=Paint.Style.FILL
+                    paint.color=tint(255,255,255,255)
+                    canvas.drawCircle(0f,0f,0.075f,paint)
+                } else {
+                    // Concentrated white nucleus and sharp glints.
+                    // The shared layer still caps total opacity at 50%.
+                    glow(0f,0f,0.50f,2,155)
+                    glow(0f,0f,0.30f,2,255)
+                    sparkStroke(-0.29f,0f,0.29f,0f,Color.WHITE,0.98f,0.034f)
+                    sparkStroke(0f,-0.25f,0f,0.25f,Color.WHITE,0.98f,0.030f)
+                    sparkStroke(-0.16f,-0.16f,0.16f,0.16f,Color.WHITE,0.90f,0.025f)
+                    sparkStroke(-0.16f,0.16f,0.16f,-0.16f,Color.WHITE,0.90f,0.025f)
+                    paint.style=Paint.Style.FILL
+                    paint.color=tint(255,255,255,255)
+                    canvas.drawCircle(0f,0f,0.145f,paint)
                 }
             } else {
                 val age=trailAge.coerceIn(0f,1f)
