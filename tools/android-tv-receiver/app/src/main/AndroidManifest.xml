@@ -7,14 +7,16 @@
     <uses-feature android:name="android.software.leanback" android:required="true"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <application
-        android:label="Melisma Receiver"
-        android:banner="@drawable/tv_banner"
-        android:icon="@android:drawable/ic_media_play"
+        android:label="Melisma TV Receiver"
+        android:banner="@drawable/melisma_tv_banner"
+        android:icon="@drawable/melisma_receiver_icon"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="false"
         android:allowBackup="false">
         <activity
             android:name=".MainActivity"
+            android:banner="@drawable/melisma_tv_banner"
+            android:icon="@drawable/melisma_receiver_icon"
             android:exported="true"
             android:screenOrientation="landscape">
             <intent-filter>
