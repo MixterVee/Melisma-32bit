@@ -1,3 +1,9 @@
+# Windows v0.6.48 — smouldering Sparkles core
+
+Remove the two solid ignition discs. A small white-hot radial gradient feathers continuously to zero, with gently varying elliptical dimensions driven by playback time. Keep the existing compact halo and capped 50% streak layer. Fireworks, other effects, word timing and settings unchanged. Actual appearance and readability need device testing.
+
+---
+
 # Windows v0.6.47 — brighter ignition and fireworks
 
 Sparkles: a separate bounded halo layer gives at most 75% combined opacity; tiny white ignition dot (radius 8.5% of font height, further limited by word width) can reach 100%. Secondary vocals retain their reduced intensity. Fireworks: brighter ignition, stronger streaks, wider luminous trails and white particle tips within the existing 50% shared cap. Other effects and timing unchanged. Readability, visual quality and performance need real playback testing.

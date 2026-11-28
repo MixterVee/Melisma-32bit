@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.47";
+        Text = "Melisma Universal · Windows v0.6.48";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -3527,7 +3527,7 @@ internal sealed class LyricsCanvas : Control
         g.DrawImage(_energySurface,Rectangle.Round(bounds),0,0,bw,bh,GraphicsUnit.Pixel,attr);
         // Sparkles only: a second bounded halo composite at 50% over the
         // existing 50% gives at most 75% combined alpha. All streaks stay
-        // in the original layer. Tiny solid ignition dots are painted last.
+        // in the original layer. Feathered ignition highlights are painted last.
         if(sparkle && heads.Count>0)
         {
             var cores=new List<(float x,float y,float r,float halo,float alpha)>();
@@ -3537,7 +3537,7 @@ internal sealed class LyricsCanvas : Control
                 float f=Math.Max(1,v.target.Font*(v.target.Line==active?1f:0.78f));
                 float x=LyricAnimationMotion.EnergyHeadX(v.x,v.target.Ink.Left,v.target.Ink.Right,f*0.25f);
                 float y=v.target.Ink.Top+v.target.Ink.Height/2;
-                float radius=Math.Min(f*0.085f,v.target.Ink.Width*0.16f);
+                float radius=Math.Min(f*0.145f,v.target.Ink.Width*0.22f);
                 float halo=Math.Min(f*0.24f,v.target.Ink.Width*0.45f);
                 if(radius<=0 || halo<=0)continue;
                 cores.Add((x,y,radius,halo,Math.Clamp(v.alpha*(v.target.Line==active?1f:0.80f),0,1)));
@@ -3569,8 +3569,25 @@ internal sealed class LyricsCanvas : Control
                     g.SetClip(bounds,CombineMode.Intersect);
                     foreach(var v in cores)
                     {
-                        using var white=new SolidBrush(Color.FromArgb((int)(255*v.alpha*Math.Clamp(opacity,0,1)),Color.White));
-                        g.FillEllipse(white,v.x-v.r,v.y-v.r,2*v.r,2*v.r);
+                        // White heat without a hard silhouette. A near-white
+                        // center feathers continuously to zero, with subtle
+                        // nonperiodic-looking shape variation on the playhead.
+                        float phase=pos/1000f;
+                        float rx=v.r*(0.93f+0.07f*MathF.Sin(phase*8.1f));
+                        float ry=v.r*(0.89f+0.11f*MathF.Sin(phase*5.3f+1.7f));
+                        float a=v.alpha*Math.Clamp(opacity,0,1);
+                        Color White(float strength)=>Color.FromArgb((int)(255*a*strength),Color.White);
+                        using var hotShape=new GraphicsPath();
+                        hotShape.AddEllipse(v.x-rx,v.y-ry,2*rx,2*ry);
+                        using var hot=new PathGradientBrush(hotShape)
+                        {
+                            InterpolationColors=new ColorBlend(6)
+                            {
+                                Colors=[White(0),White(0.06f),White(0.28f),White(0.72f),White(0.97f),White(1f)],
+                                Positions=[0f,0.20f,0.43f,0.68f,0.90f,1f]
+                            }
+                        };
+                        g.FillPath(hot,hotShape);
                     }
                 }
                 finally{g.Restore(coreClip);}
@@ -3756,8 +3773,8 @@ internal sealed class LyricsCanvas : Control
                         SparkStroke(0,-0.25f,0,0.25f,Color.White,0.98f,0.030f);
                         SparkStroke(-0.16f,-0.16f,0.16f,0.16f,Color.White,0.90f,0.025f);
                         SparkStroke(-0.16f,0.16f,0.16f,-0.16f,Color.White,0.90f,0.025f);
-                        using var core=new SolidBrush(Tint(255,255,255,255));
-                        g.FillEllipse(core,-0.145f,-0.145f,0.29f,0.29f);
+                        // No solid disc beneath the feathered ignition pass.
+                        Glow(0,0,0.17f,2,255);
                     }
                     return;
                 }
