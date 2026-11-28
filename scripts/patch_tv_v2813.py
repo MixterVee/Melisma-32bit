@@ -26,6 +26,7 @@ edit("settings/SettingsStore.kt", [
     FIREBALL("Fireball"),
     ELECTRICITY("Electricity"),
     ATOMIC_FIELD("Atomic field"),
+    COLORFUL_GAS_CLOUD("Colorful gas cloud"),
 }
 
 enum class TextAnimationStyle(''', 1),
@@ -67,7 +68,7 @@ internal class WordEffectPicker(private val next: (Int) -> Int = { Random.nextIn
     private var selected = WordEffect.ENLARGEMENT
     private val pool = listOf(WordEffect.ENLARGEMENT, WordEffect.BOUNCING_BALL,
         WordEffect.UNDERLINE, WordEffect.GLOW, WordEffect.SOAP_BUBBLES,
-        WordEffect.FIREBALL, WordEffect.ELECTRICITY, WordEffect.ATOMIC_FIELD)
+        WordEffect.FIREBALL, WordEffect.ELECTRICITY, WordEffect.ATOMIC_FIELD, WordEffect.COLORFUL_GAS_CLOUD)
 
     fun resolve(setting: WordEffect, track: String): WordEffect {
         if (setting != WordEffect.RANDOM) return setting
@@ -91,7 +92,7 @@ internal fun flameTravel(progress: Float, durationMs: Float, distanceInFonts: Fl
 }
 
 internal fun isEnergy(s: WordEffect): Boolean =
-    s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD
+    s == WordEffect.FIREBALL || s == WordEffect.ELECTRICITY || s == WordEffect.ATOMIC_FIELD || s == WordEffect.COLORFUL_GAS_CLOUD
 
 internal fun energyHeadProgress(elapsed: Float,duration: Float): Float =
     (elapsed/duration.coerceAtLeast(1f)).coerceIn(0f,1f)
@@ -359,6 +360,49 @@ edit("ui/lyrics/LyricsRenderer.kt", [
         } finally {canvas.restoreToCount(layer)}
     }
 
+    // Precomputed fractal-density sprites, shared within this renderer.
+    // Each 64px image has a transparent radial envelope and textured interior.
+    private val energyTextures by lazy {
+        val size=64
+        val palette=intArrayOf(Color.rgb(255,82,12),Color.rgb(255,216,75),
+            Color.rgb(52,146,255),Color.rgb(191,69,255),Color.rgb(255,68,153),
+            Color.rgb(25,223,218),Color.rgb(255,178,43),Color.rgb(110,245,94))
+        fun hash(x:Int,y:Int,seed:Int):Float {
+            var v=x*374761393+y*668265263+seed*1274126177
+            v=(v xor (v ushr 13))*1274126177
+            return (v and 65535)/65535f
+        }
+        fun noise(x:Float,y:Float,seed:Int):Float {
+            val ix=kotlin.math.floor(x).toInt()
+            val iy=kotlin.math.floor(y).toInt()
+            var fx=x-ix;var fy=y-iy
+            fx=fx*fx*(3f-2f*fx);fy=fy*fy*(3f-2f*fy)
+            val a=hash(ix,iy,seed);val b=hash(ix+1,iy,seed)
+            val c=hash(ix,iy+1,seed);val d=hash(ix+1,iy+1,seed)
+            return (a+(b-a)*fx)*(1f-fy)+(c+(d-c)*fx)*fy
+        }
+        Array(palette.size*3) { k ->
+            val col=palette[k/3];val seed=k%3+11
+            val pixels=IntArray(size*size)
+            for(y in 0 until size)for(x in 0 until size) {
+                val u=(x+0.5f)/size*2f-1f;val v=(y+0.5f)/size*2f-1f
+                val env=(1f-u*u-v*v).coerceIn(0f,1f)
+                val n=0.52f*noise(u*3f+8f,v*3f+8f,seed)+
+                    0.29f*noise(u*7f+19f,v*7f+19f,seed+7)+
+                    0.19f*noise(u*15f+37f,v*15f+37f,seed+13)
+                val density=((n-0.18f)*1.65f).coerceIn(0f,1f)
+                val alpha=(255f*env*env*density).toInt()
+                val hot=((n-0.60f)*1.9f).coerceIn(0f,0.65f)
+                val red=Color.red(col);val green=Color.green(col);val blue=Color.blue(col)
+                pixels[y*size+x]=Color.argb(alpha,(red+(255-red)*hot).toInt(),
+                    (green+(255-green)*hot).toInt(),(blue+(255-blue)*hot).toInt())
+            }
+            android.graphics.Bitmap.createBitmap(pixels,size,size,android.graphics.Bitmap.Config.ARGB_8888)
+        }
+    }
+    private val energyTextureRect=android.graphics.RectF()
+    private val energyTexturePaint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
     private fun drawEnergyAt(canvas:Canvas,x:Float,y:Float,font:Float,width:Float,
                              angle:Float,positionMs:Int,opacity:Float,
                              trailAge:Float=-1f,intensity:Float=1f) {
@@ -383,6 +427,27 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             paint.alpha=255
             canvas.restore()
         }
+        fun puff(dx:Float,dy:Float,rx:Float,ry:Float,kind:Int,variant:Int,a:Float,rotation:Float) {
+            if(a<=0f)return
+            val bmp=energyTextures[kind*3+variant%3]
+            energyTexturePaint.alpha=(255f*a*opacity).toInt().coerceIn(0,255)
+            val state=canvas.save()
+            canvas.translate(dx,dy)
+            canvas.rotate(rotation)
+            energyTextureRect.set(-rx,-ry,rx,ry)
+            canvas.drawBitmap(bmp,null,energyTextureRect,energyTexturePaint)
+            canvas.restoreToCount(state)
+        }
+        fun cloud(age:Float,fade:Float,phase:Float) {
+            val spread=0.48f+age*0.75f
+            for(k in 0..4) {
+                val a=phase*1.6f+k*2.39996f
+                val color=3+((phase*0.35f+10000f).toInt()+k)%5
+                puff(kotlin.math.cos(a)*spread*0.68f,kotlin.math.sin(a)*spread*0.37f-age*0.35f,
+                    spread*(0.83f+k%2*0.18f),spread*0.72f,color,k,
+                    fade*0.72f,a*40f)
+            }
+        }
         fun stroke(c:Int,w:Float) {
             paint.style=Paint.Style.STROKE
             paint.strokeWidth=w
@@ -397,9 +462,10 @@ edit("ui/lyrics/LyricsRenderer.kt", [
             val phase=time-age*0.48f
             val drift=kotlin.math.sin(phase*13f+age*17f)*age*0.45f
             when(wordEffect) {
+                WordEffect.COLORFUL_GAS_CLOUD -> cloud(age,fade,phase)
                 WordEffect.FIREBALL -> {
-                    glow(drift,-age*0.8f,0.25f+age*0.42f,0,(170*fade).toInt())
-                    glow(drift*0.6f,-age*0.62f,0.12f+age*0.15f,1,(210*fade).toInt())
+                    puff(drift,-age*0.8f,0.32f+age*0.40f,0.50f+age*0.20f,0,1,fade*0.85f,phase*40f)
+                    puff(drift*0.6f,-age*0.62f,0.19f+age*0.15f,0.32f,1,2,fade*0.90f,phase*25f)
                     for(k in 0..2) {
                         val a=k*2.4f+phase*9f
                         glow(drift+kotlin.math.sin(a)*age*0.65f,-age*(0.5f+k*0.36f),
@@ -407,7 +473,7 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     }
                 }
                 WordEffect.ATOMIC_FIELD -> {
-                    glow(drift,0f,0.30f+age*0.38f,3,(115*fade).toInt())
+                    puff(drift,0f,0.35f+age*0.45f,0.30f+age*0.30f,2,1,fade*0.85f,phase*32f)
                     for(k in 0..3) {
                         val a=phase*(3f+k*0.35f)+k*1.6f
                         val px=kotlin.math.cos(a)*(0.20f+age*0.80f)
@@ -440,37 +506,25 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                 val length=0.85f+lean*0.85f
                 // A turbulent, transparent plume. Overlapping soft puffs and
                 // narrow filaments give volume without an outlined flame icon.
-                for(j in 21 downTo 0) {
-                    val t=j/21f
-                    val wave=(kotlin.math.sin(t*8f-time*8f)+0.45f*kotlin.math.sin(t*19f+time*5f)+0.22f*kotlin.math.sin(t*37f-time*11f))*t*0.22f
-                    val radius=(0.30f+0.18f*kotlin.math.sin(t*Math.PI.toFloat()))*(1f-t*0.65f)
-                    glow(wave,-length*t,radius*1.55f,0,(210f*(1f-t)).toInt())
-                    if(j%2==0) glow(wave*0.7f,-length*t,radius*0.76f,1,(220f*(1f-t)).toInt())
-                    if(j%3==0)glow(wave+kotlin.math.sin(t*23f-time*9f)*radius*0.65f,-length*t,radius*0.95f,0,(145f*(1f-t)).toInt())
+                for(k in 13 downTo 0) {
+                    val t=k/13f
+                    val wave=(kotlin.math.sin(t*8f-time*8f)+0.45f*kotlin.math.sin(t*19f+time*5f))*t*0.20f
+                    val r=(0.37f+0.18f*kotlin.math.sin(t*Math.PI.toFloat()))*(1f-t*0.72f)
+                    puff(wave,-length*t,r*1.45f,r*1.8f,0,k,0.90f*(1f-t*0.75f),wave*80f)
+                    if(k%2==0)puff(wave*0.6f,-length*t,r*0.85f,r*1.25f,1,k,0.95f*(1f-t),wave*40f)
                 }
-                for(k in 0..1) {
-                    energyPath.reset()
-                    for(j in 0..12) {
-                        val t=j/12f
-                        val xx=(k-1)*0.08f*t+
-                            kotlin.math.sin(t*13f-time*7f+k*2.1f)*t*0.15f
-                        val yy=-length*t*(0.72f+k*0.12f)
-                        if(j==0) energyPath.moveTo(xx,yy) else energyPath.lineTo(xx,yy)
-                    }
-                    stroke(tint(255,126,30,36),0.065f)
-                    stroke(tint(255,215,135,90),0.018f)
-                }
-                glow(0f,0f,0.60f,0,205)
-                glow(0f,0f,0.32f,1,255)
-                glow(0f,0f,0.13f,2,255)
-                for(j in 0..6) {
-                    val t=(time*0.85f+j*0.157f)%1f
+                glow(0f,0f,0.43f,1,230)
+                glow(0f,0f,0.22f,2,255)
+                glow(0f,0f,0.09f,2,255)
+                for(j in 0..10) {
+                    val t=(time*0.85f+j*0.091f)%1f
                     val dx=kotlin.math.sin(j*2.4f+time*3f)*t*0.34f
-                    glow(dx,-length*t,0.034f+0.025f*(1f-t),1,((1f-t)*150).toInt())
+                    glow(dx,-length*t,0.048f+0.035f*(1f-t),1,((1f-t)*240).toInt())
                 }
             }
             WordEffect.ELECTRICITY -> {
                 val half=(width/font*0.54f).coerceIn(0.30f,7f)
+                canvas.translate(-half*0.65f,0f)
                 val tick=time*9f
                 val epoch=kotlin.math.floor(tick).toInt()
                 val blend=effectEase(tick-epoch)
@@ -515,10 +569,10 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         energyPath.lineTo(pts[k],pts[k+1])
                         k+=2
                     }
-                    stroke(tint(18,72,255,(92*strength).toInt()),0.22f)
-                    stroke(tint(31,133,255,(190*strength).toInt()),0.092f)
+                    stroke(tint(18,72,255,(55*strength).toInt()),0.18f)
+                    stroke(tint(31,133,255,(135*strength).toInt()),0.065f)
                     stroke(tint(122,212,255,(255*strength).toInt()),0.036f)
-                    stroke(tint(245,255,255,(255*strength).toInt()),0.012f)
+                    stroke(tint(255,255,255,(255*strength).toInt()),0.019f)
                 }
                 val main=bolt(-half,0.05f,half,-0.10f,6,17,0.34f)
                 channel(main,0.78f+intensity*0.22f)
@@ -541,10 +595,12 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                     glow(main[k*2],main[k*2+1],0.039f,2,210)
                 }
             }
+            WordEffect.COLORFUL_GAS_CLOUD -> cloud(0.12f,1f,time)
             WordEffect.ATOMIC_FIELD -> {
                 // A stylized atom with volumetric light, delicate orbital arcs
                 // and diffuse particles, not solid colored balls.
-                glow(0f,0f,0.64f,3,220)
+                puff(0f,0f,1.05f,0.72f,2,2,0.85f,time*18f)
+                glow(0f,0f,0.58f,3,230)
                 for(j in 0..6) {
                     val a=j*2.39996f+time*0.7f
                     val r=0.045f+0.012f*j
@@ -565,13 +621,15 @@ edit("ui/lyrics/LyricsRenderer.kt", [
                         energyPath.reset()
                         energyPath.moveTo(kotlin.math.cos(a)*rx,kotlin.math.sin(a)*ry)
                         energyPath.lineTo(kotlin.math.cos(b)*rx,kotlin.math.sin(b)*ry)
-                        stroke(tint(255,126,63,100-k*5),0.075f)
-                        stroke(tint(255,205,155,245-k*12),0.022f)
+                        val depth=0.5f+0.5f*kotlin.math.sin(a)
+                        stroke(tint(255,126,63,((100-k*5)*(0.45f+0.55f*depth)).toInt()),0.075f)
+                        stroke(tint(255,225,185,((245-k*12)*(0.45f+0.55f*depth)).toInt()),0.025f)
                     }
                     val ex=kotlin.math.cos(phase)*rx
                     val ey=kotlin.math.sin(phase)*ry
-                    glow(ex,ey,0.26f,3,220)
-                    glow(ex,ey,0.095f,2,255)
+                    val depthScale=0.75f+0.35f*(0.5f+0.5f*kotlin.math.sin(phase))
+                    glow(ex,ey,0.30f*depthScale,3,235)
+                    glow(ex,ey,0.115f*depthScale,2,255)
                     canvas.restore()
                 }
                 for(j in 0..19) {
@@ -654,7 +712,8 @@ class WordEffectsTest {
         assertEquals(WordEffect.SOAP_BUBBLES, picker.resolve(WordEffect.RANDOM, "one"))
         assertNotEquals(WordEffect.SOAP_BUBBLES, picker.resolve(WordEffect.RANDOM, "two"))
         val atomic = WordEffectPicker { it - 1 }
-        assertEquals(WordEffect.ATOMIC_FIELD, atomic.resolve(WordEffect.RANDOM, "one"))
+        assertEquals(WordEffect.COLORFUL_GAS_CLOUD, atomic.resolve(WordEffect.RANDOM, "one"))
+        assertTrue(isEnergy(WordEffect.COLORFUL_GAS_CLOUD))
     }
     @Test fun fireballTiltTracksSpeedAndRestsUpright() {
         assertEquals(0f, flameTravel(0.2f, 500f, 0f).second, 0.001f)
