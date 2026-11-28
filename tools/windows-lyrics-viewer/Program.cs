@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.33";
+        Text = "Melisma Universal · Windows v0.6.34";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -2039,6 +2039,7 @@ internal sealed class LyricsCanvas : Control
     private readonly AndroidSpring _wordSpring = new(1f, 0.88f, 0.64f);
     private string _wordSpringIdentity = "";
     private long _wordFrameTick;
+    private bool _plannedEnergyLane;
     private float _plannedWidth = -1f, _plannedPoints = -1f, _plannedDpi = -1f;
     private string _plannedSong = "", _plannedArtist = "", _plannedFontFamily = "";
     private string _lastPlainLyrics = "";
@@ -2052,6 +2053,7 @@ internal sealed class LyricsCanvas : Control
         public required Font Font { get; init; }
         public required List<VisualRow> Rows { get; init; }
         public required float RowHeight { get; init; }
+        public float EnergyLane { get; init; }
         public float TotalHeight => Rows.Count * RowHeight;
         public void Dispose() => Font.Dispose();
     }
@@ -2821,7 +2823,9 @@ internal sealed class LyricsCanvas : Control
         float availableWidth = Math.Max(1f, LyricsArea.Width - 2f * SidePadding);
         float preferredPoints = Math.Clamp(LyricsArea.Width / 31f, 20f, 43f) *
             _display.FontScale;
-        bool changed = _planned.Count != frame.Lines.Count ||
+        var style = _display.ResolveAnimation(frame.TrackEpoch);
+        bool energyLane = style is MelismaLyricAnimation.Fireball or MelismaLyricAnimation.Electricity or MelismaLyricAnimation.AtomicField;
+        bool changed = _plannedEnergyLane != energyLane || _planned.Count != frame.Lines.Count ||
             _plannedWidth != availableWidth ||
             _plannedPoints != preferredPoints ||
             _plannedDpi != g.DpiY ||
@@ -2839,6 +2843,7 @@ internal sealed class LyricsCanvas : Control
         if (!changed) return;
 
         ClearPlan();
+        _plannedEnergyLane = energyLane;
         _plannedWidth = availableWidth;
         _plannedPoints = preferredPoints;
         _plannedDpi = g.DpiY;
@@ -2858,7 +2863,7 @@ internal sealed class LyricsCanvas : Control
             // Keep a full-sized, stable layout, like Android. Neither the
             // line's font size nor its left edge should shift when sung.
             _planned.Add(MakeLayout(g, lyric.Text, preferredPoints,
-                true, availableWidth * 0.96f));
+                true, availableWidth * 0.96f, energyLane));
             _plannedTexts.Add(lyric.Text);
 
             // Android Lyrics.withInterludes inserts a real dot row BEFORE
@@ -2967,7 +2972,7 @@ internal sealed class LyricsCanvas : Control
     }
 
     private TextLayout MakeLayout(Graphics g, string text,
-        float preferredSize, bool bold, float width)
+        float preferredSize, bool bold, float width, bool energyLane = false)
     {
         float size = Math.Max(10f, preferredSize);
         while (true)
@@ -2982,7 +2987,8 @@ internal sealed class LyricsCanvas : Control
                 {
                     Font = font,
                     Rows = rows,
-                    RowHeight = font.GetHeight(g) * 1.10f
+                    EnergyLane = energyLane ? font.GetHeight(g) * 0.90f : 0f,
+                    RowHeight = font.GetHeight(g) * (energyLane ? 2.00f : 1.10f)
                 };
             }
             font.Dispose();
@@ -3176,8 +3182,8 @@ internal sealed class LyricsCanvas : Control
         float rowTop = centerY - layout.TotalHeight / 2f +
             active.RowIndex * layout.RowHeight;
         var rowRect = new RectangleF(LyricsArea.Left + SidePadding,
-            rowTop, Math.Max(1f, LyricsArea.Width - 2f * SidePadding),
-            layout.RowHeight);
+            rowTop + layout.EnergyLane, Math.Max(1f, LyricsArea.Width - 2f * SidePadding),
+            layout.RowHeight - layout.EnergyLane);
         using var format = new StringFormat(StringFormat.GenericTypographic)
         {
             Alignment = _display.Layout == MelismaViewMode.Lyrics
@@ -3324,10 +3330,22 @@ internal sealed class LyricsCanvas : Control
                     }
                     var (travel,angle)=LyricAnimationMotion.FlameTravel(progress,duration,
                         (center.X-from)/Math.Max(1f,fontHeight));
-                    DrawEnergyMarker(g,style,from+(center.X-from)*travel,
-                        ink.Top-fontHeight*(style==MelismaLyricAnimation.AtomicField?0.62f:
-                            style==MelismaLyricAnimation.Electricity?0.27f:0.32f),
-                        fontHeight,ink.Width,angle,positionMs,opacity);
+                    // Reserve a real above-row lane, rather than guessing an
+                    // offset from GDI's character rectangle. Applies to wrapped rows too.
+                    float lane=layout.EnergyLane;
+                    if(lane<=2f) break;
+                    var laneClip=g.Save();
+                    try
+                    {
+                        g.SetClip(new RectangleF(LyricsArea.Left,rowTop+1f,
+                            LyricsArea.Width,lane-2f),CombineMode.Intersect);
+                        float scale=lane/(style==MelismaLyricAnimation.AtomicField?1.95f:
+                            style==MelismaLyricAnimation.Electricity?1.10f:1.70f);
+                        float markerY=rowTop+lane*(style==MelismaLyricAnimation.AtomicField?0.50f:0.78f);
+                        DrawEnergyMarker(g,style,from+(center.X-from)*travel,
+                            markerY,scale,ink.Width,angle,positionMs,opacity);
+                    }
+                    finally {g.Restore(laneClip);}
                     break;
                 }
                 case MelismaLyricAnimation.HighlightOnly:
@@ -3636,7 +3654,7 @@ internal sealed class LyricsCanvas : Control
         {
             var row = layout.Rows[i];
             var rect = new RectangleF(LyricsArea.Left + SidePadding,
-                top + i * layout.RowHeight, width, layout.RowHeight);
+                top + i * layout.RowHeight + layout.EnergyLane, width, layout.RowHeight - layout.EnergyLane);
 
             // With animated word emphasis, blank its original ink area in
             // both base and cyan layers BEFORE painting the enlarged word.
