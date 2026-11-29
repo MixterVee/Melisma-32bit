@@ -1,3 +1,9 @@
+# Android v2.8.41 — resource diagnostics
+
+New Animation settings choice Diagnostic lyric rendering: Normal (default) or Shader-free. Shader-free forces Highlight Only while enabled and uses discrete solid alpha fills instead of native lyric gradients. The original user effect remains saved. Logs background setting, artwork identity/dimensions, renderer attach/detach, layout identity, bounded weakly tracked resource counts and observed bitmap bytes, native heap reserved/free size, and shader reuse. Weak reachability is not proof of leaks or comprehensive bitmap allocation accounting. Normal mode unchanged, no threshold or Windows changes. Optional native profiler availability check: `adb shell perfetto --query` (look for `android.heapprofd`); actual native profiling depends on device build support. Test with shader-free and Black after reboot, retain original settings for normal use.
+
+---
+
 # Android v2.8.40 — common lyric renderer memory mitigation
 
 All effects including lightweight Enlargement/Underline resolve to Highlight Only whenever the memory guard is active; temporary recovery is still allowed under the existing v2.8.39 policy. Limit lightweight rendering to about 30 fps normally, 20 fps in Economy, and 15 fps under fallback. Cache up to 128 immutable lyric fill gradients per renderer with one-pixel sweep position quantization and exact opacity, recording hit/miss counts. Disable text glow shadows while protected. Retain two 2 MiB logs. No changes to memory thresholds, playback, layout, timing, artwork transitions or Windows. Shader reuse is an experimental mitigation, not a proven root-cause fix. First test Highlight Only from a fresh process.
