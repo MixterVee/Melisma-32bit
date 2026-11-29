@@ -1,3 +1,9 @@
+# Android v2.8.40 — common lyric renderer memory mitigation
+
+All effects including lightweight Enlargement/Underline resolve to Highlight Only whenever the memory guard is active; temporary recovery is still allowed under the existing v2.8.39 policy. Limit lightweight rendering to about 30 fps normally, 20 fps in Economy, and 15 fps under fallback. Cache up to 128 immutable lyric fill gradients per renderer with one-pixel sweep position quantization and exact opacity, recording hit/miss counts. Disable text glow shadows while protected. Retain two 2 MiB logs. No changes to memory thresholds, playback, layout, timing, artwork transitions or Windows. Shader reuse is an experimental mitigation, not a proven root-cause fix. First test Highlight Only from a fresh process.
+
+---
+
 # Android v2.8.39 — device-aware memory protection
 
 Use fresh Android system memory samples (every 5 seconds while rendering, expire after 20 seconds). Higher-RAM profile requires at least 2304 MiB reported total RAM; relaxed +64 MiB allowance requires >=512 MiB available and twice Android's low-memory threshold, no low-memory flag. Unknown or lower-RAM devices retain +48 MiB and enter Economy at +24 MiB or 128 MiB instead of +32 MiB or 144 MiB. Unchanged 192 MiB emergency ceiling and rapid growth guard. One automatic recovery per process on roomy healthy devices after 60 continuous seconds below baseline +24 MiB and <=144 MiB, remains in Economy. A second trip or emergency/low-memory condition latches. No Windows or renderer changes. Experimental thresholds; actual device RAM classification and runtime safety must be verified.
