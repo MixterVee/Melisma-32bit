@@ -1,3 +1,9 @@
+# Android v2.8.36 — shared animation resources and protection status
+
+v2.8.35 Shield log showed native heap 92→139 MiB during Fireworks across two tracks, then 140 MiB after 11 seconds of Sparkles. Guard successfully kept Deezer playing. Share immutable particle textures and shaders across renderers, reuse separate main/compact raster surfaces across tracks, avoid gradient allocations for fully sung/unsung syllables, preserve active word gradient. Persistent protection status in animation settings, post-trip memory samples every five seconds while lyrics draw. Original 48 MiB / higher-heap 24 MiB safeguard unchanged, including latched fallback until process restart. Memory growth may include normal caches; exact remaining allocation source and sustained stability not yet established. No Windows changes.
+
+---
+
 # Android v2.8.35 — native particle memory stability test
 
 Shield diagnostics showed Fireworks native heap growth from 143 MiB to 944 MiB in about 50 seconds, followed by Deezer process death. Replace particle hardware layers/primitive recording with two reusable 960×540 ARGB software surfaces (~3.96 MiB pixel storage per renderer). Preserve group opacity and the Sparkles core exception; composite once to the hardware canvas. Soap bubbles also use this raster. Particle sharpness may differ from full-resolution rendering. A process-wide guard samples native heap every 500 ms while advanced styles run and latches Highlight Only if growth reaches 48 MiB (or 24 MiB above baseline at 256 MiB total). Toast and log explain the fallback; force-stop/reopen Melisma to reset it, and reboot if the TV is still under pressure. It cannot guarantee reclamation or prevent all OOMs. No Windows changes. Verify with real Shield/ONN logs and uninterrupted playback; original exact native allocation site not yet proven.
