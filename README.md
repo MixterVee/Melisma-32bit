@@ -1,6 +1,6 @@
 # Android v2.8.43 — smoother experimental software lyrics
 
-Software renderer now uses two alternating bounded bitmap surfaces per display slot (not an explicit GPU fence). Device total RAM >=2304 MiB selects up to 1920x1080 main raster (~15.8 MiB for two buffers), smaller devices retain 1280x720 (~7.0 MiB), compact 640x360 (~1.8 MiB). Uniform scale with exact 1:1 rendering where possible. Lightweight software scrolling may briefly use display refresh rate on higher-RAM devices when native drawing EWMA <=8ms and current system memory healthy; after three >12ms frames, block boost 2.5 seconds. Existing economy/protection caps take priority. Hardware and Stabilized unchanged. Logs backend, raster size, software cost, and boost state. Visual fidelity and actual CPU/memory tradeoff require Shield/ONN testing; no Windows changes.
+Software renderer now uses two alternating bounded bitmap surfaces per display slot (not an explicit GPU fence). All devices use up to 1280x720 main raster (~7.0 MiB for two buffers), compact 640x360 (~1.8 MiB). Uniform scale with exact 1:1 rendering where possible. Lightweight software scrolling may briefly use display refresh rate on Shield and ONN when native drawing EWMA <=8ms and current system memory healthy; after three >12ms frames, block boost 2.5 seconds. Existing economy/protection caps take priority. Hardware and Stabilized unchanged. Logs backend, raster size, software cost, and boost state. Visual fidelity and actual CPU/memory tradeoff require Shield/ONN testing; no Windows changes.
 
 ---
 
