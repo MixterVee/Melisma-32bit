@@ -43,6 +43,7 @@ on:
       - 'scripts/patch_tv_v2816.py'
       - 'scripts/patch_tv_v2834.py'
       - 'scripts/patch_tv_v2835.py'
+      - 'scripts/patch_tv_v2836.py'
       - 'scripts/patch_abis.py'
       - '.github/workflows/test-32bit.yml'
   pull_request:
@@ -52,6 +53,7 @@ on:
       - 'scripts/patch_tv_v2816.py'
       - 'scripts/patch_tv_v2834.py'
       - 'scripts/patch_tv_v2835.py'
+      - 'scripts/patch_tv_v2836.py'
       - '.github/workflows/test-32bit.yml'
   workflow_dispatch:
     inputs:
@@ -216,6 +218,9 @@ jobs:
       - name: Apply bounded software particle raster and memory guard
         run: python3 automation/scripts/patch_tv_v2835.py melisma
 
+      - name: Reuse particle resources across tracks and log guard recovery
+        run: python3 automation/scripts/patch_tv_v2836.py melisma
+
       - name: Verify Cloud Sync first focus target and TV controls
         run: |
           python3 - <<'PY'
@@ -286,11 +291,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
 
       - name: Prepare test APK
-        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.35-TEST.apk
+        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.36-TEST.apk
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: melisma-universal-v2.8.35-test-${{ steps.version.outputs.tag }}
-          path: melisma-universal-v2.8.35-TEST.apk
+          name: melisma-universal-v2.8.36-test-${{ steps.version.outputs.tag }}
+          path: melisma-universal-v2.8.36-TEST.apk
           retention-days: 30
