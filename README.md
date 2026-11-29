@@ -1,3 +1,9 @@
+# Android v2.8.38 — adaptive animation economy
+
+Before existing protection trips, apply a latched lower-cost rendering level after two consecutive 5-second checkpoints at +32 MiB or 144 MiB native heap, once startup baseline is established. Keep 192 MiB absolute ceiling and +48 MiB sustained-growth fallback unchanged. Economy reduces rays, trail density, frame rate and Sparkles extra halo pass while retaining ignition core, word timing and both vocal lanes. Record render costs across styles and asynchronous process PSS, native/Dalvik PSS, reported graphics memory, and system available memory every 15 seconds when rendering. PSS and graphics accounting may be incomplete on some Android devices. No Windows changes. Test on Shield before ONN.
+
+---
+
 # Android v2.8.37 — startup-aware memory protection
 
 Keep v2.8.36 rendering unchanged. Sample native heap every 500 ms while lyrics draw, log all styles and post-fallback every five seconds. Absolute 192 MiB native-heap ceiling and two consecutive 20 MiB/5s growth windows remain active during startup; establish fixed baseline after 90 seconds from last five checkpoints (median, minimum 96 MiB); trip for +48 MiB over baseline at three consecutive five-second checkpoints. No reset on track/effect switch. Protect advanced effects with latched Highlight Only fallback. These are conservative experimental policy choices, not proven device-wide safe memory limits; native heap counters exclude some graphics and other system allocations. Tests replay rounded Shield samples and exercise emergency ceiling, sustained growth and latch. Real Shield/ONN validation required. No Windows changes.
