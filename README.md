@@ -1,3 +1,9 @@
+# Android v2.8.42 — glyph-cache rendering experiments
+
+New Lyric renderer choice: Hardware (unchanged/default), Stabilized (scale increments 1/64, integer-pixel translation, half-pixel shadow blur), Software (test) (original renderer draws into one reusable ARGB bitmap per display slot, capped at 1280x720 main and 640x360 compact, then composited on hardware canvas; ~3.5 and 0.9 MiB pixel storage respectively). Software mode does not also quantize transforms, allowing separate comparisons. Existing word effects, playback clocks, shader-free setting and guards retained. Backend and raster size logged; hardware fallback on bitmap allocation failure. Software may have lower sharpness, different glow appearance, higher CPU use or bitmap upload cost; unverified on devices. No Windows changes. Compare Software with normal lyric rendering and Black background after reboot.
+
+---
+
 # Android v2.8.41 — resource diagnostics
 
 New Animation settings choice Diagnostic lyric rendering: Normal (default) or Shader-free. Shader-free forces Highlight Only while enabled and uses discrete solid alpha fills instead of native lyric gradients. The original user effect remains saved. Logs background setting, artwork identity/dimensions, renderer attach/detach, layout identity, bounded weakly tracked resource counts and observed bitmap bytes, native heap reserved/free size, and shader reuse. Weak reachability is not proof of leaks or comprehensive bitmap allocation accounting. Normal mode unchanged, no threshold or Windows changes. Optional native profiler availability check: `adb shell perfetto --query` (look for `android.heapprofd`); actual native profiling depends on device build support. Test with shader-free and Black after reboot, retain original settings for normal use.
