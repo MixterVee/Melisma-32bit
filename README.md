@@ -1,3 +1,9 @@
+# Android v2.8.39 — device-aware memory protection
+
+Use fresh Android system memory samples (every 5 seconds while rendering, expire after 20 seconds). Higher-RAM profile requires at least 2304 MiB reported total RAM; relaxed +64 MiB allowance requires >=512 MiB available and twice Android's low-memory threshold, no low-memory flag. Unknown or lower-RAM devices retain +48 MiB and enter Economy at +24 MiB or 128 MiB instead of +32 MiB or 144 MiB. Unchanged 192 MiB emergency ceiling and rapid growth guard. One automatic recovery per process on roomy healthy devices after 60 continuous seconds below baseline +24 MiB and <=144 MiB, remains in Economy. A second trip or emergency/low-memory condition latches. No Windows or renderer changes. Experimental thresholds; actual device RAM classification and runtime safety must be verified.
+
+---
+
 # Android v2.8.38 — adaptive animation economy
 
 Before existing protection trips, apply a latched lower-cost rendering level after two consecutive 5-second checkpoints at +32 MiB or 144 MiB native heap, once startup baseline is established. Keep 192 MiB absolute ceiling and +48 MiB sustained-growth fallback unchanged. Economy reduces rays, trail density, frame rate and Sparkles extra halo pass while retaining ignition core, word timing and both vocal lanes. Record render costs across styles and asynchronous process PSS, native/Dalvik PSS, reported graphics memory, and system available memory every 15 seconds when rendering. PSS and graphics accounting may be incomplete on some Android devices. No Windows changes. Test on Shield before ONN.
