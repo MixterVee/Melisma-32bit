@@ -1,3 +1,9 @@
+# Android v2.8.35 — native particle memory stability test
+
+Shield diagnostics showed Fireworks native heap growth from 143 MiB to 944 MiB in about 50 seconds, followed by Deezer process death. Replace particle hardware layers/primitive recording with two reusable 960×540 ARGB software surfaces (~3.96 MiB pixel storage per renderer). Preserve group opacity and the Sparkles core exception; composite once to the hardware canvas. Soap bubbles also use this raster. Particle sharpness may differ from full-resolution rendering. A process-wide guard samples native heap every 500 ms while advanced styles run and latches Highlight Only if growth reaches 48 MiB (or 24 MiB above baseline at 256 MiB total). Toast and log explain the fallback; force-stop/reopen Melisma to reset it, and reboot if the TV is still under pressure. It cannot guarantee reclamation or prevent all OOMs. No Windows changes. Verify with real Shield/ONN logs and uninterrupted playback; original exact native allocation site not yet proven.
+
+---
+
 # Android v2.8.34 — animation stability test
 
 Auto starts at Balanced and lowers animation density and frame rate under measured drawing load, recovering slowly. High retains full counts with a frame cap. Reduce repeated target filtering, sorting, path draw overhead and per-burst palette allocations. Persist bounded asynchronous memory/CPU/render and media-session logs without song names. Preserve all effects, playback time, overlapping vocals, alpha rules and Windows. Diagnostic logs are local app-private files plus logcat. No confirmed root cause; real Shield/ONN test required. No audio engine changes.
