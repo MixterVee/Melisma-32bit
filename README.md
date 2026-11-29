@@ -1,3 +1,9 @@
+# Android v2.8.43 — smoother experimental software lyrics
+
+Software renderer now uses two alternating bounded bitmap surfaces per display slot (not an explicit GPU fence). All devices use up to 1280x720 main raster (~7.0 MiB for two buffers), compact 640x360 (~1.8 MiB). Uniform scale with exact 1:1 rendering where possible. Lightweight software scrolling may briefly use display refresh rate on Shield and ONN when native drawing EWMA <=8ms and current system memory healthy; after three >12ms frames, block boost 2.5 seconds. Existing economy/protection caps take priority. Hardware and Stabilized unchanged. Logs backend, raster size, software cost, and boost state. Visual fidelity and actual CPU/memory tradeoff require Shield/ONN testing; no Windows changes.
+
+---
+
 # Android v2.8.42 — glyph-cache rendering experiments
 
 New Lyric renderer choice: Hardware (unchanged/default), Stabilized (scale increments 1/64, integer-pixel translation, half-pixel shadow blur), Software (test) (original renderer draws into one reusable ARGB bitmap per display slot, capped at 1280x720 main and 640x360 compact, then composited on hardware canvas; ~3.5 and 0.9 MiB pixel storage respectively). Software mode does not also quantize transforms, allowing separate comparisons. Existing word effects, playback clocks, shader-free setting and guards retained. Backend and raster size logged; hardware fallback on bitmap allocation failure. Software may have lower sharpness, different glow appearance, higher CPU use or bitmap upload cost; unverified on devices. No Windows changes. Compare Software with normal lyric rendering and Black background after reboot.
