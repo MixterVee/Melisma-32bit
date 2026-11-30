@@ -32,13 +32,13 @@ replace(p,"                if(pressureWindows>=2)reducedQuality=true",'''       
                 }''')
 replace(p,'''            if(budget.reducedQuality && !_qualityReduced.value && !budget.tripped) {
                 _qualityReduced.value=true
-                AnimationDiagnostics.write(file,"MEMORY QUALITY REDUCED style=$effect nativeMiB=\${bytes/1048576} growthMiB=\${budget.growth(bytes)/1048576}; economy until restart")
-            }'''.replace("\\\${","\${"),'''            val economy=budget.reducedQuality && !budget.tripped
+                AnimationDiagnostics.write(file,"MEMORY QUALITY REDUCED style=$effect nativeMiB=${bytes/1048576} growthMiB=${budget.growth(bytes)/1048576}; economy until restart")
+            }''','''            val economy=budget.reducedQuality && !budget.tripped
             if(economy!=_qualityReduced.value) {
-                if(economy)AnimationDiagnostics.write(file,"MEMORY QUALITY REDUCED style=$effect nativeMiB=\${bytes/1048576} growthMiB=\${budget.growth(bytes)/1048576}; economy")
-                else if(!budget.tripped)AnimationDiagnostics.write(file,"MEMORY QUALITY RESTORED style=$effect nativeMiB=\${bytes/1048576}")
+                if(economy)AnimationDiagnostics.write(file,"MEMORY QUALITY REDUCED style=$effect nativeMiB=${bytes/1048576} growthMiB=${budget.growth(bytes)/1048576}; economy")
+                else if(!budget.tripped)AnimationDiagnostics.write(file,"MEMORY QUALITY RESTORED style=$effect nativeMiB=${bytes/1048576}")
                 _qualityReduced.value=economy
-            }'''.replace("\\\${","\${"))
+            }''')
 replace(root/"ui/SettingsSheet.kt","Memory protection: reduced animation quality active until Melisma is restarted.","Memory protection: reduced animation quality active; normal quality may resume after sustained stability.")
 s=root/"settings/SettingsStore.kt"
 replace(s,"enum class AnimationQuality(val label: String)","enum class SoftwareRasterResolution(val label:String) { AUTO(\"Auto\"), HD(\"720p\"), FULL_HD(\"1080p\") }\n\nenum class AnimationQuality(val label: String)")
