@@ -54,6 +54,7 @@ on:
       - 'scripts/patch_tv_v2844.py'
       - 'scripts/patch_tv_v2845.py'
       - 'scripts/patch_tv_v2846.py'
+      - 'scripts/patch_tv_v2847.py'
       - 'scripts/patch_abis.py'
       - '.github/workflows/test-32bit.yml'
   pull_request:
@@ -74,6 +75,7 @@ on:
       - 'scripts/patch_tv_v2844.py'
       - 'scripts/patch_tv_v2845.py'
       - 'scripts/patch_tv_v2846.py'
+      - 'scripts/patch_tv_v2847.py'
       - '.github/workflows/test-32bit.yml'
   workflow_dispatch:
     inputs:
@@ -271,6 +273,9 @@ jobs:
       - name: Apply performance-aware Auto resolution and TV screen settings
         run: python3 automation/scripts/patch_tv_v2846.py melisma
 
+      - name: Apply Rainbow animation style
+        run: python3 automation/scripts/patch_tv_v2847.py melisma
+
       - name: Verify Cloud Sync first focus target and TV controls
         run: |
           python3 - <<'PY'
@@ -341,11 +346,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
 
       - name: Prepare test APK
-        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.46-TEST.apk
+        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.47-TEST.apk
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: melisma-universal-v2.8.46-test-${{ steps.version.outputs.tag }}
-          path: melisma-universal-v2.8.46-TEST.apk
+          name: melisma-universal-v2.8.47-test-${{ steps.version.outputs.tag }}
+          path: melisma-universal-v2.8.47-TEST.apk
           retention-days: 30
