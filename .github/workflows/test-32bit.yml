@@ -38,7 +38,38 @@ on:
       - 'scripts/patch_tv_v28121.py'
       - 'scripts/patch_tv_v28122.py'
       - 'scripts/patch_tv_v28123.py'
+      - 'scripts/patch_tv_v2813.py'
+      - 'scripts/patch_tv_v2814.py'
+      - 'scripts/patch_tv_v2816.py'
+      - 'scripts/patch_tv_v2834.py'
+      - 'scripts/patch_tv_v2835.py'
+      - 'scripts/patch_tv_v2836.py'
+      - 'scripts/patch_tv_v2837.py'
+      - 'scripts/patch_tv_v2838.py'
+      - 'scripts/patch_tv_v2839.py'
+      - 'scripts/patch_tv_v2840.py'
+      - 'scripts/patch_tv_v2841.py'
+      - 'scripts/patch_tv_v2842.py'
+      - 'scripts/patch_tv_v2843.py'
+      - 'scripts/patch_tv_v2844.py'
       - 'scripts/patch_abis.py'
+      - '.github/workflows/test-32bit.yml'
+  pull_request:
+    paths:
+      - 'scripts/patch_tv_v2813.py'
+      - 'scripts/patch_tv_v2814.py'
+      - 'scripts/patch_tv_v2816.py'
+      - 'scripts/patch_tv_v2834.py'
+      - 'scripts/patch_tv_v2835.py'
+      - 'scripts/patch_tv_v2836.py'
+      - 'scripts/patch_tv_v2837.py'
+      - 'scripts/patch_tv_v2838.py'
+      - 'scripts/patch_tv_v2839.py'
+      - 'scripts/patch_tv_v2840.py'
+      - 'scripts/patch_tv_v2841.py'
+      - 'scripts/patch_tv_v2842.py'
+      - 'scripts/patch_tv_v2843.py'
+      - 'scripts/patch_tv_v2844.py'
       - '.github/workflows/test-32bit.yml'
   workflow_dispatch:
     inputs:
@@ -188,6 +219,48 @@ jobs:
       - name: Separate recordings by music app and simplify signed-in Cloud UI
         run: python3 automation/scripts/patch_tv_v28123.py melisma
 
+      - name: Port Windows word animations to Android
+        run: python3 automation/scripts/patch_tv_v2813.py melisma
+
+      - name: Center full-screen Lyrics mode rows
+        run: python3 automation/scripts/patch_tv_v2814.py melisma
+
+      - name: Smooth the interlude to next verse transition
+        run: python3 automation/scripts/patch_tv_v2816.py melisma
+
+      - name: Apply animation stability and diagnostics
+        run: python3 automation/scripts/patch_tv_v2834.py melisma
+
+      - name: Apply bounded software particle raster and memory guard
+        run: python3 automation/scripts/patch_tv_v2835.py melisma
+
+      - name: Reuse particle resources across tracks and log guard recovery
+        run: python3 automation/scripts/patch_tv_v2836.py melisma
+
+      - name: Apply startup-aware native heap budget
+        run: python3 automation/scripts/patch_tv_v2837.py melisma
+
+      - name: Apply adaptive animation economy and memory diagnostics
+        run: python3 automation/scripts/patch_tv_v2838.py melisma
+
+      - name: Apply device-aware memory policy
+        run: python3 automation/scripts/patch_tv_v2839.py melisma
+
+      - name: Apply common lyric renderer memory mitigation
+        run: python3 automation/scripts/patch_tv_v2840.py melisma
+
+      - name: Apply resource diagnostics and shader-free isolation mode
+        run: python3 automation/scripts/patch_tv_v2841.py melisma
+
+      - name: Apply experimental glyph-cache and software renderer options
+        run: python3 automation/scripts/patch_tv_v2842.py melisma
+
+      - name: Refine software lyric raster and scroll pacing
+        run: python3 automation/scripts/patch_tv_v2843.py melisma
+
+      - name: Apply Warped startup and adaptive memory recovery
+        run: python3 automation/scripts/patch_tv_v2844.py melisma
+
       - name: Verify Cloud Sync first focus target and TV controls
         run: |
           python3 - <<'PY'
@@ -231,7 +304,7 @@ jobs:
           # Robolectric downloads its runtime Android test jar from Maven at
           # test time; transient HTTP 429 errors are not a product regression.
           for attempt in 1 2 3; do
-            if ./gradlew :app:testDebugUnitTest --tests com.melisma.app.settings.SongOffsetSettingsTest --tests com.melisma.app.media.RecordingCorrectionKeyTest --no-daemon; then
+            if ./gradlew :app:testDebugUnitTest --tests com.melisma.app.settings.SongOffsetSettingsTest --tests com.melisma.app.media.RecordingCorrectionKeyTest --tests com.melisma.app.ui.lyrics.WordEffectsTest --tests com.melisma.app.ui.lyrics.CenteredLyricRowsTest --tests com.melisma.app.ui.lyrics.InterludeFocusTest --no-daemon; then
               exit 0
             fi
             echo "Robolectric test failed (attempt $attempt/3); retrying..."
@@ -258,11 +331,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
 
       - name: Prepare test APK
-        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.12.3-TEST.apk
+        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.44-TEST.apk
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: melisma-universal-v2.8.12.3-test-${{ steps.version.outputs.tag }}
-          path: melisma-universal-v2.8.12.3-TEST.apk
+          name: melisma-universal-v2.8.44-test-${{ steps.version.outputs.tag }}
+          path: melisma-universal-v2.8.44-TEST.apk
           retention-days: 30
