@@ -51,6 +51,7 @@ on:
       - 'scripts/patch_tv_v2841.py'
       - 'scripts/patch_tv_v2842.py'
       - 'scripts/patch_tv_v2843.py'
+      - 'scripts/patch_tv_v2844.py'
       - 'scripts/patch_abis.py'
       - '.github/workflows/test-32bit.yml'
   pull_request:
@@ -68,6 +69,7 @@ on:
       - 'scripts/patch_tv_v2841.py'
       - 'scripts/patch_tv_v2842.py'
       - 'scripts/patch_tv_v2843.py'
+      - 'scripts/patch_tv_v2844.py'
       - '.github/workflows/test-32bit.yml'
   workflow_dispatch:
     inputs:
@@ -256,6 +258,9 @@ jobs:
       - name: Refine software lyric raster and scroll pacing
         run: python3 automation/scripts/patch_tv_v2843.py melisma
 
+      - name: Apply Warped startup and adaptive memory recovery
+        run: python3 automation/scripts/patch_tv_v2844.py melisma
+
       - name: Verify Cloud Sync first focus target and TV controls
         run: |
           python3 - <<'PY'
@@ -326,11 +331,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
 
       - name: Prepare test APK
-        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.43-TEST.apk
+        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.44-TEST.apk
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: melisma-universal-v2.8.43-test-${{ steps.version.outputs.tag }}
-          path: melisma-universal-v2.8.43-TEST.apk
+          name: melisma-universal-v2.8.44-test-${{ steps.version.outputs.tag }}
+          path: melisma-universal-v2.8.44-TEST.apk
           retention-days: 30
