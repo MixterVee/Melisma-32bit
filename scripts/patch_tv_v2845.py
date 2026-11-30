@@ -38,8 +38,7 @@ replace(p,'''        if(bytes>=ABSOLUTE_LIMIT)return trip("absolute-native-192Mi
             recoverySince=-1L; recoveryLast=-1L
             return false
         }''')
-# Keep the old strict recovery conditions, including continuous 60s and one retry.
-replace(p,"val recovered=healthy && roomy && baseline>=0L && bytes<=144L*MIB && bytes-baseline<=24L*MIB","val recovered=healthy && roomy && baseline>=0L && bytes<=144L*MIB && bytes-baseline<=24L*MIB")
+# Existing recovery requires continuous 60s below 144 MiB and allows only one retry.
 # Restore word boundaries from matching line-timed text, never from guessing token type.
 y=root/"lyrics/parse/YrcParser.kt"
 replace(y,"    /** True when [raw] looks like yrc rather than plain LRC. */",'''    /**
@@ -70,6 +69,8 @@ replace(y,"    /** True when [raw] looks like yrc rather than plain LRC. */",'''
             offset=0
             for(token in tokens) {
                 if(token.text.any(Char::isWhitespace))return@map line
+                // Do not erase any explicitly supplied word boundaries.
+                if(offset>0 && !token.partOfWord && offset !in boundaries)return@map line
                 tokenStarts.add(offset)
                 offset+=token.text.length
             }
