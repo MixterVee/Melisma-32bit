@@ -52,6 +52,7 @@ on:
       - 'scripts/patch_tv_v2842.py'
       - 'scripts/patch_tv_v2843.py'
       - 'scripts/patch_tv_v2844.py'
+      - 'scripts/patch_tv_v2845.py'
       - 'scripts/patch_abis.py'
       - '.github/workflows/test-32bit.yml'
   pull_request:
@@ -70,6 +71,7 @@ on:
       - 'scripts/patch_tv_v2842.py'
       - 'scripts/patch_tv_v2843.py'
       - 'scripts/patch_tv_v2844.py'
+      - 'scripts/patch_tv_v2845.py'
       - '.github/workflows/test-32bit.yml'
   workflow_dispatch:
     inputs:
@@ -261,6 +263,9 @@ jobs:
       - name: Apply Warped startup and adaptive memory recovery
         run: python3 automation/scripts/patch_tv_v2844.py melisma
 
+      - name: Apply source-switch surface reuse and NetEase word spacing
+        run: python3 automation/scripts/patch_tv_v2845.py melisma
+
       - name: Verify Cloud Sync first focus target and TV controls
         run: |
           python3 - <<'PY'
@@ -304,7 +309,7 @@ jobs:
           # Robolectric downloads its runtime Android test jar from Maven at
           # test time; transient HTTP 429 errors are not a product regression.
           for attempt in 1 2 3; do
-            if ./gradlew :app:testDebugUnitTest --tests com.melisma.app.settings.SongOffsetSettingsTest --tests com.melisma.app.media.RecordingCorrectionKeyTest --tests com.melisma.app.ui.lyrics.WordEffectsTest --tests com.melisma.app.ui.lyrics.CenteredLyricRowsTest --tests com.melisma.app.ui.lyrics.InterludeFocusTest --no-daemon; then
+            if ./gradlew :app:testDebugUnitTest --tests com.melisma.app.settings.SongOffsetSettingsTest --tests com.melisma.app.media.RecordingCorrectionKeyTest --tests com.melisma.app.lyrics.parse.YrcParserTest --tests com.melisma.app.ui.lyrics.WordEffectsTest --tests com.melisma.app.ui.lyrics.CenteredLyricRowsTest --tests com.melisma.app.ui.lyrics.InterludeFocusTest --no-daemon; then
               exit 0
             fi
             echo "Robolectric test failed (attempt $attempt/3); retrying..."
@@ -331,11 +336,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
 
       - name: Prepare test APK
-        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.44-TEST.apk
+        run: cp melisma/app/build/outputs/apk/debug/app-debug.apk melisma-universal-v2.8.45-TEST.apk
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: melisma-universal-v2.8.44-test-${{ steps.version.outputs.tag }}
-          path: melisma-universal-v2.8.44-TEST.apk
+          name: melisma-universal-v2.8.45-test-${{ steps.version.outputs.tag }}
+          path: melisma-universal-v2.8.45-TEST.apk
           retention-days: 30
