@@ -54,48 +54,59 @@ replace(r,"            smoothScroll.observe(cost,android.os.SystemClock.elapsedR
                 !autoMainRasterPacing.preferHd) {
                 if(interval in 1L..250_000_000L) {
                     if(autoMainRasterPacing.observe(cost,now,isEnergy(wordEffect))) {
-                        AnimationDiagnostics.write(animationLogFile,"AUTO RASTER DOWNGRADE 1080p -> 720p style=$wordEffect costMs=\${softwareRenderCost/1_000_000.0}; sustained render load")
+                        AnimationDiagnostics.write(animationLogFile,"AUTO RASTER DOWNGRADE 1080p -> 720p style=$wordEffect costMs=${softwareRenderCost/1_000_000.0}; sustained render load")
                     }
                 } else autoMainRasterPacing.resetEvidence()
-            }'''.replace("\\$","$"))
-replace(r,"roomyDevice=$roomyLyricDevice softwareCostMs=","roomyDevice=$roomyLyricDevice autoRasterHd=\${autoMainRasterPacing.preferHd} softwareCostMs=".replace("\\$","$"))
+            }''')
+replace(r,"roomyDevice=$roomyLyricDevice softwareCostMs=","roomyDevice=$roomyLyricDevice autoRasterHd=${autoMainRasterPacing.preferHd} softwareCostMs=")
 sheet=root/"ui/SettingsSheet.kt"
-replace(sheet,"                title = \"Battery\",\n                subtitle = \"The screen, standing down, battery saver\",",'''                title = if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) "Screen & standby" else "Battery",
-                subtitle = if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) "Keep awake and idle monitoring" else "The screen, standing down, battery saver",''')
+# Earlier TV patches already remove or wrap some phone-only controls.
+# Replace the TV section as a unit; retain the fully patched phone section.
+source=sheet.read_text(encoding="utf-8")
+anchor='                title = "Battery",'
+i=source.index(anchor)
+begin=source.rindex("            Section(\n",0,i)
+end=source.index("\n            }",i)+len("\n            }")
+original=source[begin:end]
+tv_section='''            if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+                Section(
+                    title = "Screen & standby",
+                    subtitle = "Keep awake and idle monitoring",
+                    open = openSection == "battery",
+                    accent = accent,
+                    onToggle = { openSection = if (openSection == "battery") null else "battery" },
+                ) {
+                    ToggleRow(
+                        title = "Keep the screen on while playing",
+                        subtitle = "Allow normal standby when playback stops",
+                        checked = settings.keepScreenOn,
+                        accent = accent,
+                        onCheckedChange = { store.setKeepScreenOn(it) },
+                    )
+                    Help("Requests that Android keep the screen awake during music playback while Melisma is visible. A device-specific inactivity timer may still apply.")
+                    ChipGroup(
+                        label = "Stop background monitoring after",
+                        options = BACKGROUND_TIMEOUTS,
+                        selected = settings.backgroundTimeoutMinutes,
+                        accent = accent,
+                        perRow = 4,
+                        onSelect = { store.setBackgroundTimeoutMinutes(it) },
+                    )
+                    Hint("Applies only when playback has stopped and Melisma is off screen. Reopen Melisma to resume monitoring.")
+                }
+            } else {
+'''
+sheet.write_text(source[:begin]+tv_section+original+"\n            }"+source[end:],encoding="utf-8")
 replace(sheet,'        "Battery" -> "toggle" to "Keep the screen on while playing"','        "Battery", "Screen & standby" -> "toggle" to "Keep the screen on while playing"')
-replace(sheet,'                Hint("Every setting that trades something for battery, in one place.")','''                val tvScreenSettings = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
-                Hint(if (tvScreenSettings) "Keep lyrics visible during playback, then allow normal standby." else "Every setting that trades something for battery, in one place.")''')
-replace(sheet,'''                ToggleRow(
-                    title = "Hold the background still in the floating window",''','''                if (!tvScreenSettings) {
-                ToggleRow(
-                    title = "Hold the background still in the floating window",''')
-replace(sheet,'''                Spacer(Modifier.height(6.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
-                Spacer(Modifier.height(10.dp))
-
-                ChipGroup(
-                    label = "Stop watching after",''','''                }
-                Spacer(Modifier.height(6.dp))
-                HorizontalDivider(color = Color.White.copy(alpha = 0.07f))
-                Spacer(Modifier.height(10.dp))
-
-                ChipGroup(
-                    label = if (tvScreenSettings) "Stop background monitoring after" else "Stop watching after",''')
-replace(sheet,'''                val saving by container.saving.collectAsStateWithLifecycle()
-                ToggleRow(
-                    title = "Follow the system battery saver",''','''                if (!tvScreenSettings) {
-                val saving by container.saving.collectAsStateWithLifecycle()
-                ToggleRow(
-                    title = "Follow the system battery saver",''')
-replace(sheet,'''            Section(
-                title = "Storage and backup",''','''            }
-
-            Section(
-                title = "Storage and backup",''')
-# The inserted brace above closes the original Section after the battery-only block.
+# Device-specific fresh-install default; saved enum names stay valid.
+settings=root/"settings/SettingsStore.kt"
+replace(settings,'enum class LyricRenderMode(val label:String) { HARDWARE("Hardware"), STABILIZED("Stabilized"), SOFTWARE("Software (test)") }','enum class LyricRenderMode(val label:String) { SOFTWARE("Software"), HARDWARE("Hardware (Experimental)"), STABILIZED("Stabilized (Experimental)") }')
+replace(settings,"    private val prefs: SharedPreferences =","    private val defaultLyricRenderMode = if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) LyricRenderMode.SOFTWARE else LyricRenderMode.HARDWARE\n    private val prefs: SharedPreferences =")
+replace(settings,"lyricRenderMode = prefs.enum(KEY_LYRIC_RENDER_MODE, LyricRenderMode.HARDWARE),","lyricRenderMode = prefs.enum(KEY_LYRIC_RENDER_MODE, defaultLyricRenderMode),")
+replace(sheet,'Hardware and Stabilized remain available. Software (test) uses alternating bitmaps and adaptive scroll pacing.','Software is recommended for Android TV. Hardware and Stabilized are experimental. Software uses alternating bitmaps and adaptive scroll pacing.')
 replace(sheet,"Auto uses 1080p on devices with at least 2.25 GiB RAM and 720p otherwise. Choose 720p for lower rendering cost.","Auto starts at 1080p on devices with at least 2.25 GiB RAM and steps down to 720p if rendering is persistently slow. Manual choices stay fixed. Auto does not switch back up until restart.")
-replace(sheet,"app itself is. The switch for that is under Battery, with everything ","app itself is. The switch for that is under Battery (on phones), with everything ")
-replace(sheet,"as set under Battery, and nothing is downloaded","as set under Battery on phones, and nothing is downloaded")
+
+
 a=root/"MainActivity.kt"
 replace(a,'''    private fun applyKeepScreenOn() {
         val wanted = container.settings.current.keepScreenOn &&
@@ -114,10 +125,10 @@ replace(a,'''            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_
             lastTvScreenAwake = wanted
             com.melisma.app.ui.lyrics.AnimationDiagnostics.write(
                 java.io.File(filesDir,"animation-startup.log"),
-                "TV KEEP SCREEN ON active=$wanted playing=\${container.media.snapshot.value.playback.isPlaying} visible=\${container.uiVisible}"
+                "TV KEEP SCREEN ON active=$wanted playing=${container.media.snapshot.value.playback.isPlaying} visible=${container.uiVisible}"
             )
         }
-    }'''.replace("\\$","$"))
+    }''')
 replace(a,"        container.uiVisible = true\n","        container.uiVisible = true\n        applyKeepScreenOn()\n")
 replace(a,"        if (isFinishing) container.inPopup = false\n","        if (isFinishing) container.inPopup = false\n        if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) applyKeepScreenOn()\n")
 t=Path(sys.argv[1])/"app/src/test/java/com/melisma/app/ui/lyrics/WordEffectsTest.kt"
