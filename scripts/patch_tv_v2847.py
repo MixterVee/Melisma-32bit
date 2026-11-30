@@ -118,4 +118,5 @@ replace(t,"    @Test fun randomStableAndDoesNotRepeat() {",'''    @Test fun rain
     }
 
     @Test fun randomStableAndDoesNotRepeat() {''')
+replace(t,"        assertEquals(16,WordEffect.entries.size)","        assertEquals(17,WordEffect.entries.size)\n        assertEquals(16,WordEffect.RAINBOW.ordinal)")
 print("v2.8.47: Rainbow word fill, playback phase, existing enlargement, bounded shaders installed.")
