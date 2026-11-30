@@ -1,3 +1,183 @@
+# Android v2.8.43 — smoother experimental software lyrics
+
+Software renderer now uses two alternating bounded bitmap surfaces per display slot (not an explicit GPU fence). All devices use up to 1280x720 main raster (~7.0 MiB for two buffers), compact 640x360 (~1.8 MiB). Uniform scale with exact 1:1 rendering where possible. Lightweight software scrolling may briefly use display refresh rate on Shield and ONN when native drawing EWMA <=8ms and current system memory healthy; after three >12ms frames, block boost 2.5 seconds. Existing economy/protection caps take priority. Hardware and Stabilized unchanged. Logs backend, raster size, software cost, and boost state. Visual fidelity and actual CPU/memory tradeoff require Shield/ONN testing; no Windows changes.
+
+---
+
+# Android v2.8.42 — glyph-cache rendering experiments
+
+New Lyric renderer choice: Hardware (unchanged/default), Stabilized (scale increments 1/64, integer-pixel translation, half-pixel shadow blur), Software (test) (original renderer draws into one reusable ARGB bitmap per display slot, capped at 1280x720 main and 640x360 compact, then composited on hardware canvas; ~3.5 and 0.9 MiB pixel storage respectively). Software mode does not also quantize transforms, allowing separate comparisons. Existing word effects, playback clocks, shader-free setting and guards retained. Backend and raster size logged; hardware fallback on bitmap allocation failure. Software may have lower sharpness, different glow appearance, higher CPU use or bitmap upload cost; unverified on devices. No Windows changes. Compare Software with normal lyric rendering and Black background after reboot.
+
+---
+
+# Android v2.8.41 — resource diagnostics
+
+New Animation settings choice Diagnostic lyric rendering: Normal (default) or Shader-free. Shader-free forces Highlight Only while enabled and uses discrete solid alpha fills instead of native lyric gradients. The original user effect remains saved. Logs background setting, artwork identity/dimensions, renderer attach/detach, layout identity, bounded weakly tracked resource counts and observed bitmap bytes, native heap reserved/free size, and shader reuse. Weak reachability is not proof of leaks or comprehensive bitmap allocation accounting. Normal mode unchanged, no threshold or Windows changes. Optional native profiler availability check: `adb shell perfetto --query` (look for `android.heapprofd`); actual native profiling depends on device build support. Test with shader-free and Black after reboot, retain original settings for normal use.
+
+---
+
+# Android v2.8.40 — common lyric renderer memory mitigation
+
+All effects including lightweight Enlargement/Underline resolve to Highlight Only whenever the memory guard is active; temporary recovery is still allowed under the existing v2.8.39 policy. Limit lightweight rendering to about 30 fps normally, 20 fps in Economy, and 15 fps under fallback. Cache up to 128 immutable lyric fill gradients per renderer with one-pixel sweep position quantization and exact opacity, recording hit/miss counts. Disable text glow shadows while protected. Retain two 2 MiB logs. No changes to memory thresholds, playback, layout, timing, artwork transitions or Windows. Shader reuse is an experimental mitigation, not a proven root-cause fix. First test Highlight Only from a fresh process.
+
+---
+
+# Android v2.8.39 — device-aware memory protection
+
+Use fresh Android system memory samples (every 5 seconds while rendering, expire after 20 seconds). Higher-RAM profile requires at least 2304 MiB reported total RAM; relaxed +64 MiB allowance requires >=512 MiB available and twice Android's low-memory threshold, no low-memory flag. Unknown or lower-RAM devices retain +48 MiB and enter Economy at +24 MiB or 128 MiB instead of +32 MiB or 144 MiB. Unchanged 192 MiB emergency ceiling and rapid growth guard. One automatic recovery per process on roomy healthy devices after 60 continuous seconds below baseline +24 MiB and <=144 MiB, remains in Economy. A second trip or emergency/low-memory condition latches. No Windows or renderer changes. Experimental thresholds; actual device RAM classification and runtime safety must be verified.
+
+---
+
+# Android v2.8.38 — adaptive animation economy
+
+Before existing protection trips, apply a latched lower-cost rendering level after two consecutive 5-second checkpoints at +32 MiB or 144 MiB native heap, once startup baseline is established. Keep 192 MiB absolute ceiling and +48 MiB sustained-growth fallback unchanged. Economy reduces rays, trail density, frame rate and Sparkles extra halo pass while retaining ignition core, word timing and both vocal lanes. Record render costs across styles and asynchronous process PSS, native/Dalvik PSS, reported graphics memory, and system available memory every 15 seconds when rendering. PSS and graphics accounting may be incomplete on some Android devices. No Windows changes. Test on Shield before ONN.
+
+---
+
+# Android v2.8.37 — startup-aware memory protection
+
+Keep v2.8.36 rendering unchanged. Sample native heap every 500 ms while lyrics draw, log all styles and post-fallback every five seconds. Absolute 192 MiB native-heap ceiling and two consecutive 20 MiB/5s growth windows remain active during startup; establish fixed baseline after 90 seconds from last five checkpoints (median, minimum 96 MiB); trip for +48 MiB over baseline at three consecutive five-second checkpoints. No reset on track/effect switch. Protect advanced effects with latched Highlight Only fallback. These are conservative experimental policy choices, not proven device-wide safe memory limits; native heap counters exclude some graphics and other system allocations. Tests replay rounded Shield samples and exercise emergency ceiling, sustained growth and latch. Real Shield/ONN validation required. No Windows changes.
+
+---
+
+# Android v2.8.36 — shared animation resources and protection status
+
+v2.8.35 Shield log showed native heap 92→139 MiB during Fireworks across two tracks, then 140 MiB after 11 seconds of Sparkles. Guard successfully kept Deezer playing. Share immutable particle textures and shaders across renderers, reuse separate main/compact raster surfaces across tracks, avoid gradient allocations for fully sung/unsung syllables, preserve active word gradient. Persistent protection status in animation settings, post-trip memory samples every five seconds while lyrics draw. Original 48 MiB / higher-heap 24 MiB safeguard unchanged, including latched fallback until process restart. Memory growth may include normal caches; exact remaining allocation source and sustained stability not yet established. No Windows changes.
+
+---
+
+# Android v2.8.35 — native particle memory stability test
+
+Shield diagnostics showed Fireworks native heap growth from 143 MiB to 944 MiB in about 50 seconds, followed by Deezer process death. Replace particle hardware layers/primitive recording with two reusable 960×540 ARGB software surfaces (~3.96 MiB pixel storage per renderer). Preserve group opacity and the Sparkles core exception; composite once to the hardware canvas. Soap bubbles also use this raster. Particle sharpness may differ from full-resolution rendering. A process-wide guard samples native heap every 500 ms while advanced styles run and latches Highlight Only if growth reaches 48 MiB (or 24 MiB above baseline at 256 MiB total). Toast and log explain the fallback; force-stop/reopen Melisma to reset it, and reboot if the TV is still under pressure. It cannot guarantee reclamation or prevent all OOMs. No Windows changes. Verify with real Shield/ONN logs and uninterrupted playback; original exact native allocation site not yet proven.
+
+---
+
+# Android v2.8.34 — animation stability test
+
+Auto starts at Balanced and lowers animation density and frame rate under measured drawing load, recovering slowly. High retains full counts with a frame cap. Reduce repeated target filtering, sorting, path draw overhead and per-burst palette allocations. Persist bounded asynchronous memory/CPU/render and media-session logs without song names. Preserve all effects, playback time, overlapping vocals, alpha rules and Windows. Diagnostic logs are local app-private files plus logcat. No confirmed root cause; real Shield/ONN test required. No audio engine changes.
+
+---
+
+# Android v2.8.33 — smouldering Sparkles core
+
+Remove the two solid ignition discs. A small white-hot radial gradient feathers continuously to zero, with gently varying elliptical dimensions driven by playback time. Keep the existing compact halo and capped 50% streak layer. Fireworks, other effects, word timing and settings unchanged. Actual appearance and readability need device testing.
+
+---
+
+# Android v2.8.32 — brighter ignition and fireworks
+
+Sparkles: a separate bounded halo layer gives at most 75% combined opacity; tiny white ignition dot (radius 8.5% of font height, further limited by word width) can reach 100%. Secondary vocals retain their reduced intensity. Fireworks: brighter ignition, stronger streaks, wider luminous trails and white particle tips within the existing 50% shared cap. Other effects and timing unchanged. Readability, visual quality and performance need real playback testing.
+
+---
+
+# Android v2.8.31 — concentrated Sparkles core
+
+Nearly double the white ignition diameter, concentrate the bloom, add four sharp glint axes, and paint the pure-white center last. Sparkles only; existing 50% combined particle opacity and all other effects unchanged. Visual review required; transparency limits maximum displayed luminance.
+
+---
+
+# Android v2.8.30 — white-hot sparks
+
+Sparkles uses a neutral white core and white-hot new particles, cooling to warm colors late in life. Fireworks have brighter points and curved two-segment trails. Smoke wisps are narrower and more turbulent; Outlined has a stronger contour. Warped and playback timing unchanged. Shared particle opacity cap remains 50%. Visual quality and device performance require testing.
+
+---
+
+# Android v2.8.29 — Warped, Smoke and Outlined
+
+Three new styles. Warped uses a bounded slice transform of existing glyphs, Outlined draws progressive glyph contours, Smoke emits neutral textured wisps. Denser Sparkles and irregular Fireworks. Random first, saved names retained, 50% particle alpha and independent overlapping vocals. Actual glyph alignment and TV rendering performance require testing.
+
+---
+
+# Android v2.8.28 — Sparkles and Fireworks
+
+Match Windows v0.6.43: warm moving sparkler ignition and detached multicolor fireworks with varied shapes and falling trails. Fixed emission times sampled from lyric playback; independent overlapping vocal owners, shared 50% group opacity, Random first and previous saved settings retained. Actual TV rendering/performance require testing.
+
+---
+
+# Android v2.8.27 — Random first and overlapping vocal refinements
+
+Match Windows v0.6.42. Random first, saved enum names unchanged. Secondary effects 80% intensity and 78% size; electric/fire cores bounded to timed words, brighter embers/electrons and more cloud swirl. Explicit texture preparation and bounded local animation-startup.log in app-private files, plus logcat. Native remembered layout already includes the lyric document as a key. Real playback and first-launch testing required.
+
+---
+
+# Android v2.8.26 — independent overlapping vocal effects
+
+Use the original renderer's per-line activity intervals instead of only the scroll focus index. Up to two vocal heads and independent trails, including backing-role lines. Secondary effects are smaller and subtler; all heads and trails are composited in one 50% layer. Preserve source timings, layout, smooth interludes and Random. Startup activation remains under investigation; device performance and real overlap testing required.
+
+---
+
+# Android v2.8.25 — shared highlight progress
+
+Energy heads use the same timed unit state and progress as the lyric fill; prefer first unfinished highlighted unit on overlap and retain the last unit during a still-active line. Log selected/resolved effect and render/skip reason under MelismaAnimation, without per-frame logging. Refine cloud wisps, fire tongues, lightning and electron depth. Startup failure not reproduced, device testing required.
+
+---
+
+# Android v2.8.24 — active-line energy ownership
+
+Match Windows v0.6.39. Leading effects only target the current line; residual particles use historical line ownership and fade on prior lines. No head on interlude. Read selected animation during drawing, rather than relying solely on SideEffect. Expanded longer-lived gas cloud, brighter fire core, denser atomic particles, stronger lightning. Startup root cause not proven; device visuals and performance need testing.
+
+---
+
+# Android v2.8.23 — Colorful gas cloud and textured particles
+
+Match Windows v0.6.38. Ten fixed choices and Random last. New multicolor cloud uses cached 64px fractal-density textures and persistent word-following trails. Fire uses textured flame and brighter embers, atomic orbits use depth-dependent brightness and textured particles, electrical channels have sharper cores and a backward bias. Group alpha remains <=50%. Visual quality and ARM32 performance require device testing.
+
+---
+
+# Android v2.8.22 — persistent energy trails
+
+Match Windows v0.6.37. Head follows word/syllable timing across its width; uniform scale for core, independent historical particles over 440ms, residual energy across row changes and gaps, expanded soft bounds and a single 127/255 group alpha. Random last without changing saved enum names. Actual visuals and ARM32 frame pacing need testing.
+
+---
+
+# Android v2.8.21 — continuous energy handoffs
+
+Match Windows v0.6.36: playback-time overlay trajectory, stretch from previous to current word, hold through short gaps, crossfade at row wrap, fade longer gaps. Hierarchical branching lightning, more flame turbulence and orbital detail. Retain 50% maximum group opacity and normal lyric spacing. Actual visual quality and ARM32 performance require device testing.
+
+---
+
+# Android v2.8.20 — on-word translucent energy overlays
+
+Restore the normal row layout; remove the dedicated lane patch from the active workflow. Composite all three enhanced energy effects directly on the active word in a bounded saveLayerAlpha at maximum 127/255 opacity. Stronger branching lightning, larger turbulent flame and luminous orbital particles. No lyric timing changes. Actual visual quality and ARM32/64 performance need testing.
+
+---
+
+# Android v2.8.18 — translucent cinematic energy effects
+
+Fireball, Electricity and Atomic field now sit above actual glyph ascent with separate clearances. Cached radial-gradient light, translucent turbulent plume, thin lightning filaments and fading orbit streaks replace solid shapes. Preserve real playhead timing and other effects; visual quality and ARM32 frame pacing require device testing.
+
+---
+
+# Android v2.8.17 — Fireball, Electricity and Atomic field
+
+Three native playhead-driven word effects, also in Random. Fireball travels between adjacent same-row word centers and tilts based on normalized movement speed, settling upright. Electricity uses localized cyan paths with continuous movement, no full-screen flashes. Atomic field is a stylized nucleus with rotating orbital paths and moving electrons. These are real-time vector approximations of the concept artwork, not baked images. Preserve all prior effects, timing and interludes. Test on ARM32/64 devices.
+
+---
+
+# Melisma Android v2.8.16 — smooth interlude centering
+
+Gradually scroll from the dot row to the next vocal during the last two seconds of the instrumental gap, finishing 120 ms before the vocal timestamp. Preserve the three-dot cue, including final landing and fade. All seven effects remain available. Same motion curve as Windows. Test real verse transitions and device frame pacing; no lyric timing or audio modifications.
+
+---
+
+# Melisma Universal Android v2.8.15 — Soap bubbles and word-effect fixes
+
+Settings → Lyrics display → Animation style → Soap bubbles. Translucent outlined bubbles rise from timed syllables, drift and fade over 1.8 seconds, maximum 18 per frame. Random includes bubbles. Alternative word fill and markers use the same reported playhead; Glow uses explicit translucent outlines rather than relying on shadow+shader support. Candidate fixes require affected-song and device verification. Existing centered Lyrics layout, original enlargement, audio and lyric sources unchanged.
+
+---
+
+# Melisma Universal v2.8.14 — centered Lyrics mode
+
+Full Lyrics mode now centers each wrapped lyric row, its timed syllables, translations, romanization, interlude dots and credits on the full lyric viewport. All animation styles including Random use the same centered word geometry. Cinema, compact and popup layouts retain their prior alignment. No changes to playback, lyric lookup or timing. Test visually on phones and TVs, including wrapped lyrics, enlargement, ball markers and three-dot gaps.
+
+---
+
+# Melisma Universal v2.8.13 — visual lyric animation test
+
+Settings → Lyrics display → Animation style adds Enlargement (existing default), Bouncing ball, Underline, Glow, Highlight only and Random. Random picks one moving effect per recording and excludes immediate repeats. Existing Calculate/Animate timing setting remains separate. Both phone and TV use the native lyric renderer; alternative effects follow timed syllables and preserve line-only behavior. Test remote focus, wrapping, timing, long notes, phone layout, and both ARM architectures. Keep prior builds; not yet visually verified.
+
+---
+
 # Melisma 32-bit / Android TV compatibility builds
 
 ## v2.8.12.1 — Android TV Cloud Sync focus hotfix
