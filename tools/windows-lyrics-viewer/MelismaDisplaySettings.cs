@@ -265,52 +265,160 @@ internal sealed class MelismaDisplaySettingsForm : Form
 
     private void AnimationPicker(TabPage page)
     {
-        var rows = Rows(page);
-        var filter = new CheckBox { Text="Favourites only", ForeColor=Color.White, Width=450, Height=32 };
-        rows.Controls.Add(filter);
-        var list = new FlowLayoutPanel { Width=470, Height=355, AutoScroll=true,
-            FlowDirection=FlowDirection.TopDown, WrapContents=false, BackColor=page.BackColor };
-        rows.Controls.Add(list);
-        bool rebuilding=false;
+        // Unlike the other settings pages, this is a full-height list.
+        // Do not nest a fixed-height scroll box inside a scrolling page.
+        var previous=Rows(page);
+        page.Controls.Remove(previous);
+        previous.Dispose();
+        page.AutoScroll=false;
+
+        var layout=new TableLayoutPanel
+        {
+            Dock=DockStyle.Fill, ColumnCount=1, RowCount=3,
+            BackColor=page.BackColor, Margin=new Padding(0)
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var filter=new CheckBox
+        {
+            Text="Favourites only", ForeColor=Color.White, AutoSize=true,
+            Dock=DockStyle.Fill, Padding=new Padding(0,4,0,6)
+        };
+        layout.Controls.Add(filter,0,0);
+        var viewport=new Panel { Dock=DockStyle.Fill, AutoScroll=true, BackColor=page.BackColor, Margin=new Padding(0) };
+        var list=new FlowLayoutPanel
+        {
+            Location=new Point(0,0), FlowDirection=FlowDirection.TopDown,
+            WrapContents=false, AutoSize=true, AutoSizeMode=AutoSizeMode.GrowAndShrink,
+            BackColor=page.BackColor, Margin=new Padding(0), Padding=new Padding(0)
+        };
+        viewport.Controls.Add(list);
+        layout.Controls.Add(viewport,0,1);
+        var hint=new Label
+        {
+            Text="Star effects to save them. Random favourites uses your saved effects (or Enlargement when empty). Use ★ Next favourite on the main toolbar.",
+            ForeColor=Color.FromArgb(177,194,214), AutoSize=true,
+            Dock=DockStyle.Fill, Margin=new Padding(0,8,0,0)
+        };
+        layout.Controls.Add(hint,0,2);
+        page.Controls.Add(layout);
+        var entries=new List<(MelismaLyricAnimation Effect, Panel Row, Button Select, Button? Star)>();
+        bool rebuilding=false, sizing=false;
+        int Scale(int logical)=>Math.Max(1,(int)Math.Ceiling(logical*viewport.DeviceDpi/96.0));
+
+        void SizeRows()
+        {
+            if(sizing)return;
+            sizing=true;
+            list.SuspendLayout();
+            try
+            {
+                // Reserve a scrollbar width even before it appears, preventing
+                // horizontal scrollbars and width oscillation on filter changes.
+                int width=Math.Max(1,viewport.ClientSize.Width-SystemInformation.VerticalScrollBarWidth-Scale(4));
+                int rowHeight=Math.Max(Scale(36),TextRenderer.MeasureText("Ag",Font).Height+Scale(12));
+                foreach(var entry in entries)
+                {
+                    entry.Row.Width=width;
+                    entry.Row.Height=rowHeight;
+                    entry.Row.Margin=new Padding(0,0,0,Scale(4));
+                    if(entry.Star!=null)entry.Star.Width=Scale(42);
+                }
+                hint.MaximumSize=new Size(Math.Max(1,layout.ClientSize.Width-Scale(8)),0);
+            }
+            finally {list.ResumeLayout();sizing=false;}
+        }
+
+        void RefreshSelection()
+        {
+            foreach(var entry in entries)
+            {
+                bool selected=_settings.AnimationStyle==entry.Effect;
+                entry.Select.Text=(selected?"●  ":"○  ")+LyricAnimationMotion.Label(entry.Effect);
+                entry.Select.BackColor=selected?Color.FromArgb(31,95,116):Color.FromArgb(35,44,64);
+                if(entry.Star!=null)
+                {
+                    bool starred=_settings.FavouriteAnimations.Contains(entry.Effect);
+                    entry.Star.Text=starred?"★":"☆";
+                    entry.Star.ForeColor=starred?Color.Gold:Color.White;
+                    entry.Star.AccessibleName=(starred?"Remove favourite: ":"Add favourite: ")+LyricAnimationMotion.Label(entry.Effect);
+                }
+            }
+        }
+
         void Rebuild()
         {
             if(rebuilding)return;
             rebuilding=true;
+            int scroll=-viewport.AutoScrollPosition.Y;
             list.SuspendLayout();
             try
             {
                 foreach(Control child in list.Controls.Cast<Control>().ToArray())child.Dispose();
+                entries.Clear();
                 foreach(var effect in LyricAnimationMotion.MenuOrder.OrderBy(x=>x==MelismaLyricAnimation.Random?0:x==MelismaLyricAnimation.RandomFavourites?1:2))
                 {
                     bool concrete=LyricAnimationMotion.CanFavourite(effect);
                     if(filter.Checked && concrete && !_settings.FavouriteAnimations.Contains(effect))continue;
-                    var row=new FlowLayoutPanel { Width=435, Height=35, WrapContents=false, Margin=new Padding(0) };
-                    var select=new Button { Width=350, Height=31, FlatStyle=FlatStyle.Flat,
-                        ForeColor=Color.White, BackColor=_settings.AnimationStyle==effect?Color.FromArgb(31,95,116):Color.FromArgb(35,44,64),
-                        Text=(_settings.AnimationStyle==effect?"●  ":"○  ")+LyricAnimationMotion.Label(effect), TextAlign=ContentAlignment.MiddleLeft };
-                    select.Click+=(_,_)=>{_settings.AnimationStyle=effect;_settings.GrowActiveWord=effect==MelismaLyricAnimation.AndroidEnlargement;Changed();Rebuild();};
+                    var row=new Panel { Margin=new Padding(0), BackColor=page.BackColor };
+                    var select=new Button
+                    {
+                        Dock=DockStyle.Fill, FlatStyle=FlatStyle.Flat,
+                        ForeColor=Color.White, TextAlign=ContentAlignment.MiddleLeft,
+                        UseVisualStyleBackColor=false, AutoEllipsis=true,
+                        Padding=new Padding(Scale(8),0,Scale(4),0),
+                        Margin=new Padding(0)
+                    };
+                    select.Click+=(_,_)=>{
+                        _settings.AnimationStyle=effect;
+                        _settings.GrowActiveWord=effect==MelismaLyricAnimation.AndroidEnlargement;
+                        Changed();
+                        RefreshSelection();
+                    };
                     row.Controls.Add(select);
+                    Button? star=null;
                     if(concrete)
                     {
-                        bool starred=_settings.FavouriteAnimations.Contains(effect);
-                        var star=new Button { Width=43, Height=31, Text=starred?"★":"☆", FlatStyle=FlatStyle.Flat,
-                            ForeColor=starred?Color.Gold:Color.White, BackColor=Color.FromArgb(35,44,64),
-                            AccessibleName=(starred?"Remove favourite: ":"Add favourite: ")+LyricAnimationMotion.Label(effect) };
+                        star=new Button
+                        {
+                            Dock=DockStyle.Right, FlatStyle=FlatStyle.Flat,
+                            BackColor=Color.FromArgb(35,44,64),
+                            UseVisualStyleBackColor=false, TextAlign=ContentAlignment.MiddleCenter,
+                            Margin=new Padding(0)
+                        };
                         star.Click+=(_,_)=>{
                             if(!_settings.FavouriteAnimations.Add(effect))_settings.FavouriteAnimations.Remove(effect);
-                            Changed();Rebuild();
+                            Changed();
+                            if(filter.Checked && !_settings.FavouriteAnimations.Contains(effect))Rebuild();
+                            else RefreshSelection();
                         };
                         row.Controls.Add(star);
+                        // Right-docked star reserves its own column before Fill.
+                        select.BringToFront();
                     }
+                    entries.Add((effect,row,select,star));
                     list.Controls.Add(row);
                 }
+                RefreshSelection();
+                SizeRows();
             }
-            finally {list.ResumeLayout();rebuilding=false;}
+            finally
+            {
+                list.ResumeLayout();
+                rebuilding=false;
+            }
+            viewport.AutoScrollPosition=new Point(0,scroll);
         }
+
         filter.CheckedChanged+=(_,_)=>Rebuild();
-        Activated+=(_,_)=>Rebuild();
+        viewport.Resize+=(_,_)=>SizeRows();
+        FontChanged+=(_,_)=>SizeRows();
+        DpiChanged+=(_,_)=>SizeRows();
+        Shown+=(_,_)=>SizeRows();
+        Activated+=(_,_)=>RefreshSelection();
         Rebuild();
-        Note(page,"Star your favourite effects. Random favourites uses only those saved effects; if the list is empty, Enlargement is used. The main toolbar cycles favourites.");
     }
 
     private void Changed()
