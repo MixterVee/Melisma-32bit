@@ -113,7 +113,7 @@ internal sealed class LyricsController : Form
 
     public LyricsController()
     {
-        Text = "Melisma Universal · Windows v0.6.48";
+        Text = "Melisma Universal · Windows v0.6.49";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(825, 590);
         Size = new Size(1050, 780);
@@ -216,6 +216,29 @@ internal sealed class LyricsController : Form
         var settingsButton = Button("Display…", 119);
         settingsButton.Click += OpenDisplaySettings;
         extraControls.Controls.Add(settingsButton);
+        var noteFavourite = Label(9.5f, Color.FromArgb(175, 188, 204));
+        noteFavourite.Width=160; noteFavourite.Height=37;
+        var nextFavourite = Button("★ Next favourite", 145);
+        nextFavourite.Click += (_, _) =>
+        {
+            var current=CurrentFrame();
+            var chosen=LyricAnimationMotion.NextFavourite(
+                _display.ResolveAnimation(current.TrackEpoch),_display.FavouriteAnimations);
+            if(chosen is null)
+            {
+                MessageBox.Show(this,"Star your favourite effects in Display → Animations first.","Melisma");
+                return;
+            }
+            _display.AnimationStyle=chosen.Value;
+            _display.GrowActiveWord=chosen.Value==MelismaLyricAnimation.AndroidEnlargement;
+            _display.Save();
+            _preview.Invalidate();
+            _projection?.Redraw();
+            _castCanvas?.Invalidate();
+            noteFavourite.Text="Effect: "+LyricAnimationMotion.Label(chosen.Value);
+        };
+        extraControls.Controls.Add(nextFavourite);
+        extraControls.Controls.Add(noteFavourite);
         var openCover = Button("Cover…", 106);
         openCover.Click += OpenCoverImage;
         extraControls.Controls.Add(openCover);
@@ -2331,7 +2354,7 @@ internal sealed class LyricsCanvas : Control
             {
                 if (enlarged)
                     DrawActiveWordOverlay(g, layout, y, line,
-                        animated.Value, emphasis, edgeOpacity * reveal);
+                        animated.Value, emphasis, edgeOpacity * reveal, style, frame.LyricPositionMs);
                 else
                     DrawAlternativeWordEffect(g, layout, y, line,
                         animated.Value, edgeOpacity * reveal, style, frame.LyricPositionMs);
@@ -4012,7 +4035,7 @@ internal sealed class LyricsCanvas : Control
 
     private void DrawActiveWordOverlay(Graphics g, TextLayout layout,
         float centerY, LrcLine line, AnimatedWord active,
-        float emphasis, float opacity)
+        float emphasis, float opacity, MelismaLyricAnimation style, long positionMs)
     {
         if (line.Words is not { Count: > 0 } words) return;
         var visualRow = layout.Rows[active.RowIndex];
@@ -4054,8 +4077,49 @@ internal sealed class LyricsCanvas : Control
             rowRect, format, begin, length);
         if (inkBounds.IsEmpty) return;
         var pivot = ActiveWordGeometry.Pivot(inkBounds);
-
+        var timing=words[active.WordIndex];
+        long duration=timing.EndMs-timing.AtMs;
+        float t=LyricAnimationMotion.RotationProgress(positionMs,timing.AtMs,timing.EndMs);
+        float angle=LyricAnimationMotion.RotationAngle(style,t,duration);
+        if (active.WordIndex+1<words.Count && words[active.WordIndex+1].AtMs>timing.AtMs)
+        {
+            long visualEnd=Math.Min(timing.EndMs,words[active.WordIndex+1].AtMs);
+            t=LyricAnimationMotion.RotationProgress(positionMs,timing.AtMs,visualEnd);
+            angle=LyricAnimationMotion.RotationAngle(style,t,visualEnd-timing.AtMs);
+        }
         opacity = Math.Clamp(opacity, 0f, 1f);
+        // Real perspective: project the active glyph path around its
+        // fixed original centre rather than only squeezing it horizontally.
+        if ((style is MelismaLyricAnimation.Swivel or MelismaLyricAnimation.Flip) && Math.Abs(angle)>0.001f)
+        {
+            using var glyphs=new GraphicsPath();
+            using var centered=new StringFormat(StringFormat.GenericTypographic)
+            {
+                Alignment=StringAlignment.Center, LineAlignment=StringAlignment.Center,
+                FormatFlags=StringFormatFlags.NoWrap
+            };
+            glyphs.AddString(visualRow.Text.Substring(begin,length),layout.Font.FontFamily,
+                (int)layout.Font.Style,layout.Font.SizeInPoints*g.DpiY/72f,inkBounds,centered);
+            if(glyphs.PointCount>0)
+            {
+                var pts=glyphs.PathPoints; var types=glyphs.PathTypes;
+                float rad=angle*MathF.PI/180f, cos=MathF.Cos(rad), sin=MathF.Sin(rad);
+                float eye=Math.Max(inkBounds.Width,inkBounds.Height)*2.8f;
+                bool yaw=style==MelismaLyricAnimation.Swivel;
+                for(int i=0;i<pts.Length;i++)
+                {
+                    float x=(pts[i].X-pivot.X)*wordScale,y=(pts[i].Y-pivot.Y)*wordScale;
+                    float z=yaw?-x*sin:y*sin;
+                    float perspective=eye/Math.Max(eye*0.5f,eye-z);
+                    pts[i]=new PointF(pivot.X+(yaw?x*cos:x)*perspective,pivot.Y+(yaw?y:y*cos)*perspective);
+                }
+                using var projected=new GraphicsPath(pts,types,glyphs.FillMode);
+                using var brush=new SolidBrush(Color.FromArgb((int)(255*opacity),
+                    Blend(Other,Highlight,_display.SmoothWordFill?active.Pulse.Progress:1f)));
+                g.FillPath(brush,projected);
+                return;
+            }
+        }
         using var shadow = new SolidBrush(Color.FromArgb(
             (int)(90f * opacity), 5, 9, 18));
         using var resting = new SolidBrush(Color.FromArgb(
@@ -4070,8 +4134,21 @@ internal sealed class LyricsCanvas : Control
             // different scale, around one IMMUTABLE physical pivot.
             // Both X and Y scale symmetrically. No new font or word-width
             // calculation is performed when the scale changes.
-            using var transform = ActiveWordGeometry.CenteredTransform(
-                pivot, wordScale);
+            float sx=wordScale, sy=wordScale;
+            if(style==MelismaLyricAnimation.Squeeze)sx*=LyricAnimationMotion.Squeeze(t);
+            if(style==MelismaLyricAnimation.Spin)
+            {
+                float rad=angle*MathF.PI/180f;
+                float extent=Math.Abs(MathF.Sin(rad))*inkBounds.Width+Math.Abs(MathF.Cos(rad))*inkBounds.Height;
+                float fit=Math.Min(1f,inkBounds.Height*1.45f/Math.Max(1f,extent));
+                sx*=fit;sy*=fit;
+            }
+            using var transform=new Matrix();
+            transform.Translate(-pivot.X,-pivot.Y,MatrixOrder.Append);
+            transform.Scale(sx,sy,MatrixOrder.Append);
+            if(style is MelismaLyricAnimation.Spin or MelismaLyricAnimation.Rock)
+                transform.Rotate(angle,MatrixOrder.Append);
+            transform.Translate(pivot.X,pivot.Y,MatrixOrder.Append);
             g.MultiplyTransform(transform, MatrixOrder.Append);
 
             // Clip after applying the matrix so the clip expands WITH the
@@ -4105,8 +4182,36 @@ internal sealed class LyricsCanvas : Control
                 }
                 finally { g.Restore(highlighted); }
             }
+            if(style==MelismaLyricAnimation.Rainbow)
+            {
+                float mix=LyricAnimationMotion.RainbowMix(positionMs,timing.AtMs,timing.EndMs);
+                // Fade the outgoing word before its geometry is released.
+                if(duration>0)mix*=Math.Clamp((timing.EndMs-positionMs)/Math.Clamp(duration*0.60f,1f,140f),0f,1f);
+                if(mix>0.005f)DrawRainbowInk(g,visualRow.Text,layout.Font,rowRect,format,inkBounds,positionMs,opacity*mix);
+            }
         }
         finally { g.Restore(saved); }
+    }
+
+    private static void DrawRainbowInk(Graphics g,string text,Font font,RectangleF row,
+        StringFormat format,RectangleF ink,long position,float opacity)
+    {
+        float width=Math.Max(1,ink.Width),x=ink.Left-width*LyricAnimationMotion.RainbowPhase(position);
+        int a=(int)(255*Math.Clamp(opacity,0,1));
+        using var rainbow=new LinearGradientBrush(new PointF(x,ink.Top),new PointF(x+width,ink.Top),
+            Color.FromArgb(a,255,73,111),Color.FromArgb(a,255,73,111))
+        {
+            WrapMode=WrapMode.Tile,
+            InterpolationColors=new ColorBlend(8)
+            {
+                Positions=[0f,1f/7,2f/7,3f/7,4f/7,5f/7,6f/7,1f],
+                Colors=[Color.FromArgb(a,255,73,111),Color.FromArgb(a,255,181,71),
+                    Color.FromArgb(a,249,243,90),Color.FromArgb(a,80,239,158),
+                    Color.FromArgb(a,73,203,255),Color.FromArgb(a,139,140,255),
+                    Color.FromArgb(a,223,119,255),Color.FromArgb(a,255,73,111)]
+            }
+        };
+        g.DrawString(text,font,rainbow,row,format);
     }
 
     private void DrawLayout(Graphics g, TextLayout layout,
