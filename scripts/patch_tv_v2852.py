@@ -13,27 +13,19 @@ replace(s,"        lyricRenderMode = prefs.enum(KEY_LYRIC_RENDER_MODE, defaultLy
 replace(s,"    fun setLyricRenderMode(mode: LyricRenderMode) = edit { putString(KEY_LYRIC_RENDER_MODE, mode.name) }","    fun setLyricRenderMode(mode: LyricRenderMode) = edit { putString(KEY_LYRIC_RENDER_MODE, mode.name) }\n    fun setSmoothScrollPriority(value:Boolean) = edit { putBoolean(KEY_SMOOTH_SCROLL_PRIORITY,value) }")
 replace(s,'        const val KEY_LYRIC_RENDER_MODE = "lyric_render_mode"','        const val KEY_LYRIC_RENDER_MODE = "lyric_render_mode"\n        const val KEY_SMOOTH_SCROLL_PRIORITY = "smooth_scroll_priority"')
 sheet=root/"ui/SettingsSheet.kt"
-# Anchor on the resolution selector's callback rather than mutable help copy.
-# Preserve indentation and insert the toggle inside the existing Software section.
-import re
-source=sheet.read_text(encoding="utf-8")
-pattern=r'(?m)^([ \t]*)onSelect\s*=\s*\{\s*store\.setSoftwareRasterResolution\(it\)\s*\},\s*\n([ \t]*)\)'
-matches=list(re.finditer(pattern,source))
-if len(matches)!=1:raise RuntimeError(f"Expected one software resolution selector, found {len(matches)}")
-m=matches[0]
-indent=m.group(2)
-toggle=[
-    'if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {',
-    '    ToggleRow(',
-    '        title = "Smooth scrolling priority (experimental)",',
-    '        subtitle = "Aim for display refresh during lyric movement; reuse particle frames between effect updates",',
-    '        checked = settings.smoothScrollPriority,',
-    '        accent = accent,',
-    '        onCheckedChange = { store.setSmoothScrollPriority(it) },',
-    '    )',
-    '}',
-]
-sheet.write_text(source[:m.end()]+"\n"+"\n".join(indent+line for line in toggle)+source[m.end():],encoding="utf-8")
+# Use the favourites picker introduced by the immediately preceding patch.
+# Its exact call is independent of the renderer help/selector implementation.
+replace(sheet,"                FavouriteAnimationPicker(settings,store,accent)",'''                FavouriteAnimationPicker(settings,store,accent)
+                if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) &&
+                    settings.lyricRenderMode == com.melisma.app.settings.LyricRenderMode.SOFTWARE) {
+                    ToggleRow(
+                        title = "Smooth scrolling priority (experimental)",
+                        subtitle = "Aim for display refresh during lyric movement; reuse particle frames between effect updates",
+                        checked = settings.smoothScrollPriority,
+                        accent = accent,
+                        onCheckedChange = { store.setSmoothScrollPriority(it) },
+                    )
+                }''')
 
 view=root/"ui/lyrics/LyricsView.kt"
 replace(view,"                renderer.softwareRasterResolution = settings.softwareRasterResolution","                renderer.softwareRasterResolution = settings.softwareRasterResolution\n                renderer.smoothScrollPriority = settings.smoothScrollPriority &&\n                    animationContext.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)")
