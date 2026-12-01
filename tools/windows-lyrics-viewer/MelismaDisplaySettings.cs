@@ -52,7 +52,8 @@ internal sealed class MelismaDisplaySettings
     // New builds use AnimationStyle as the authoritative choice.
     public bool GrowActiveWord { get; set; } = true;
     private readonly RandomLyricAnimation _randomAnimation = new();
-    internal MelismaLyricAnimation ResolveAnimation(ulong epoch) => _randomAnimation.Resolve(AnimationStyle, epoch);
+    public HashSet<MelismaLyricAnimation> FavouriteAnimations { get; set; } = [];
+    internal MelismaLyricAnimation ResolveAnimation(ulong epoch) => _randomAnimation.Resolve(AnimationStyle, epoch, FavouriteAnimations);
     public MelismaLyricAnimation AnimationStyle { get; set; } =
         MelismaLyricAnimation.AndroidEnlargement;
     public bool MinimalMode { get; set; } = false;
@@ -113,6 +114,7 @@ internal sealed class MelismaDisplaySettings
             if (!Enum.IsDefined(settings.Font)) settings.Font = MelismaLyricsFont.System;
             if (!Enum.IsDefined(settings.AnimationStyle))
                 settings.AnimationStyle = MelismaLyricAnimation.AndroidEnlargement;
+            settings.FavouriteAnimations = LyricAnimationMotion.OrderedFavourites(settings.FavouriteAnimations).ToHashSet();
             LogAnimation($"launch: loaded saved animation={settings.AnimationStyle}");
             return settings;
         }
@@ -172,7 +174,8 @@ internal sealed class MelismaDisplaySettingsForm : Form
         var view = Page("View");
         var background = Page("Background");
         var lyrics = Page("Lyrics display");
-        tabs.TabPages.AddRange([view, background, lyrics]);
+        var animations = Page("Animations");
+        tabs.TabPages.AddRange([view, background, lyrics, animations]);
         Controls.Add(tabs);
 
         Choice(view, "Layout", ["Lyrics", "Cinema"],
@@ -234,16 +237,7 @@ internal sealed class MelismaDisplaySettingsForm : Form
             value => settings.SimpleMode = value);
         Toggle(lyrics, "Smooth word fill (real timestamps)", settings.SmoothWordFill,
             value => settings.SmoothWordFill = value);
-        Choice(lyrics, "Animation style",
-            ["Random (each song)", "Android-style enlargement", "Bouncing ball", "Underline",
-             "Glow", "Highlight only (no motion)", "Soap bubbles", "Fireball", "Electricity", "Atomic field", "Colorful gas cloud", "Sparkles", "Fireworks", "Warped", "Smoke", "Outlined"],
-            Array.IndexOf(LyricAnimationMotion.MenuOrder,settings.AnimationStyle), i =>
-            {
-                settings.AnimationStyle = LyricAnimationMotion.MenuOrder[i];
-                // Compatibility field retained for older settings readers.
-                settings.GrowActiveWord =
-                    settings.AnimationStyle == MelismaLyricAnimation.AndroidEnlargement;
-            });
+        AnimationPicker(animations);
         Toggle(lyrics, "Minimal mode (hide sung lines)", settings.MinimalMode,
             value => settings.MinimalMode = value);
         Note(lyrics, "Animation style is saved and applies to both displays. " +
@@ -267,6 +261,56 @@ internal sealed class MelismaDisplaySettingsForm : Form
         bottom.Controls.Add(close);
         Controls.Add(bottom);
         bottom.BringToFront();
+    }
+
+    private void AnimationPicker(TabPage page)
+    {
+        var rows = Rows(page);
+        var filter = new CheckBox { Text="Favourites only", ForeColor=Color.White, Width=450, Height=32 };
+        rows.Controls.Add(filter);
+        var list = new FlowLayoutPanel { Width=470, Height=355, AutoScroll=true,
+            FlowDirection=FlowDirection.TopDown, WrapContents=false, BackColor=page.BackColor };
+        rows.Controls.Add(list);
+        bool rebuilding=false;
+        void Rebuild()
+        {
+            if(rebuilding)return;
+            rebuilding=true;
+            list.SuspendLayout();
+            try
+            {
+                foreach(Control child in list.Controls.Cast<Control>().ToArray())child.Dispose();
+                foreach(var effect in LyricAnimationMotion.MenuOrder.OrderBy(x=>x==MelismaLyricAnimation.Random?0:x==MelismaLyricAnimation.RandomFavourites?1:2))
+                {
+                    bool concrete=LyricAnimationMotion.CanFavourite(effect);
+                    if(filter.Checked && concrete && !_settings.FavouriteAnimations.Contains(effect))continue;
+                    var row=new FlowLayoutPanel { Width=435, Height=35, WrapContents=false, Margin=new Padding(0) };
+                    var select=new Button { Width=350, Height=31, FlatStyle=FlatStyle.Flat,
+                        ForeColor=Color.White, BackColor=_settings.AnimationStyle==effect?Color.FromArgb(31,95,116):Color.FromArgb(35,44,64),
+                        Text=(_settings.AnimationStyle==effect?"●  ":"○  ")+LyricAnimationMotion.Label(effect), TextAlign=ContentAlignment.MiddleLeft };
+                    select.Click+=(_,_)=>{_settings.AnimationStyle=effect;_settings.GrowActiveWord=effect==MelismaLyricAnimation.AndroidEnlargement;Changed();Rebuild();};
+                    row.Controls.Add(select);
+                    if(concrete)
+                    {
+                        bool starred=_settings.FavouriteAnimations.Contains(effect);
+                        var star=new Button { Width=43, Height=31, Text=starred?"★":"☆", FlatStyle=FlatStyle.Flat,
+                            ForeColor=starred?Color.Gold:Color.White, BackColor=Color.FromArgb(35,44,64),
+                            AccessibleName=(starred?"Remove favourite: ":"Add favourite: ")+LyricAnimationMotion.Label(effect) };
+                        star.Click+=(_,_)=>{
+                            if(!_settings.FavouriteAnimations.Add(effect))_settings.FavouriteAnimations.Remove(effect);
+                            Changed();Rebuild();
+                        };
+                        row.Controls.Add(star);
+                    }
+                    list.Controls.Add(row);
+                }
+            }
+            finally {list.ResumeLayout();rebuilding=false;}
+        }
+        filter.CheckedChanged+=(_,_)=>Rebuild();
+        Activated+=(_,_)=>Rebuild();
+        Rebuild();
+        Note(page,"Star your favourite effects. Random favourites uses only those saved effects; if the list is empty, Enlargement is used. The main toolbar cycles favourites.");
     }
 
     private void Changed()
