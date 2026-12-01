@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../WordTimedLyrics.cs" Link="WordTimedLyrics.cs" />
+    <Compile Include="../AlternativeWordProviders.cs" Link="AlternativeWordProviders.cs" />
+    <Compile Include="../LrcRedWordProvider.cs" Link="LrcRedWordProvider.cs" />
+    <Compile Include="../LyricsSourceOrchestrator.cs" Link="LyricsSourceOrchestrator.cs" />
+    <Compile Include="../PlaybackClockHealth.cs" Link="PlaybackClockHealth.cs" />
+    <Compile Include="../FoobarSessionSafety.cs" Link="FoobarSessionSafety.cs" />
+    <Compile Include="../NativeTrackMetadataReader.cs" Link="NativeTrackMetadataReader.cs" />
+    <Compile Include="FoobarRestartTests.cs" />
+    <Compile Include="../LyricCoverage.cs" Link="LyricCoverage.cs" />
+    <Compile Include="../NetEaseWordProvider.cs" Link="NetEaseWordProvider.cs" />
+    <Compile Include="../LrcParser.cs" Link="LrcParser.cs" />
+    <Compile Include="../LyricWordSpacing.cs" Link="LyricWordSpacing.cs" />
+    <Compile Include="../ActiveWordPulse.cs" Link="ActiveWordPulse.cs" />
+    <Compile Include="../LyricAnimationStyles.cs" Link="LyricAnimationStyles.cs" />
+    <Compile Include="LyricAnimationTests.cs" />
+    <Compile Include="../LyricsInterlude.cs" Link="LyricsInterlude.cs" />
+    <Compile Include="../AndroidLyricMotion.cs" Link="AndroidLyricMotion.cs" />
+    <Compile Include="../LyricRowAlignment.cs" Link="LyricRowAlignment.cs" />
+    <Compile Include="../ActiveWordGeometry.cs" Link="ActiveWordGeometry.cs" />
+    <Compile Include="WordPivotTests.cs" />
+    <Compile Include="LyricAlignmentTests.cs" />
+    <Compile Include="AndroidParityTests.cs" />
+    <Compile Include="../LyricPreviewMotion.cs" Link="LyricPreviewMotion.cs" />
+    <Compile Include="../CoverFade.cs" Link="CoverFade.cs" />
+    <Compile Include="../NativeArtworkReader.cs" Link="NativeArtworkReader.cs" />
+    <Compile Include="../NativeArtworkTransitionGuard.cs" Link="NativeArtworkTransitionGuard.cs" />
+    <Compile Include="../CastTabServer.cs" Link="CastTabServer.cs" />
+    <Compile Include="../DirectTvSender.cs" Link="DirectTvSender.cs" />
+    <Compile Include="DirectTvTests.cs" />
+    <Compile Include="../CastPlaybackTiming.cs" Link="CastPlaybackTiming.cs" />
+    <Compile Include="CastTabTests.cs" />
+    <Compile Include="../FluidLivingRenderer.cs" Link="FluidLivingRenderer.cs" />
+    <Compile Include="VisualFadeTests.cs" />
+    <Compile Include="InterludeAndArtworkTests.cs" />
+    <Compile Include="ActiveWordPulseTests.cs" />
+    <Compile Include="ProviderProgressTests.cs" />
+    <Compile Include="../LyricsResultCache.cs" Link="LyricsResultCache.cs" />
+    <Compile Include="LyricsCacheTests.cs" />
+    <Compile Include="WordSpacingTests.cs" />
+    <Compile Include="../OnlineArtworkProvider.cs" Link="OnlineArtworkProvider.cs" />
+    <Compile Include="AdditionalSourceTests.cs" />
+    <Compile Include="ParserSmokeTests.cs" />
+    <Compile Include="CoverageTests.cs" />
+  </ItemGroup>
+</Project>

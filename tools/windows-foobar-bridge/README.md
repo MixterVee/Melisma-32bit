@@ -1,3 +1,42 @@
+# Foobar2000 Bridge v0.4 — recover rapidly restarted Foobar sessions
+
+Earlier v0.3 opened named memory mappings and **abandoned startup permanently** when a prior mapping name existed. Since Melisma holds read-only views, those names can survive after the old Foobar process exits. On immediate restart the new bridge then fails to publish native song/clock information, causing stale titles or an unusable playback clock.
+
+This version acquires an exclusive writer mutex and checks the prior bridge heartbeat before taking over named shared memory. If a previous v0.3 process is still alive, the new writer does not overwrite it. If the writer is gone and the old mapping persists, it **retries** on Foobar's UI-thread timer until the old heartbeat is stale, reopens the existing timeline/metadata/art mappings and initializes them with a fresh process-generation epoch. The legacy memory layouts and Windows read-only consumers remain compatible.
+
+No audio writes, player control, MP3 modifications, network server, or port forwarding.
+
+**Installation:** In Foobar2000 → File → Preferences → Components → Install, select `foo_melisma_bridge.fb2k-component` from the v0.4 build, replacing v0.3, then restart Foobar. Pair with **Melisma Windows v0.6.21** for automatic old-lyric invalidation and restart-safe metadata.
+
+**Test:** Play one song → exit Foobar while playing → double-click a different MP3 immediately. After Foobar's new process establishes its native bridge, Melisma must show only the new song and its own lyrics. Repeat with a second-screen TV display.
+
+---
+
+# Foobar2000 Bridge v0.3 — track-specific front cover
+
+The bridge now publishes actual front-cover art from Foobar2000's centralized now-playing album-art service via read-only shared memory `Local\\MelismaFoobarArtwork_v1`. The snapshot has a track generation, a sequence guard, a loading/has-cover/no-cover state and up to 8MB of image bytes. The existing playback and metadata mappings remain untouched.
+
+**Installation:** In Foobar2000 x64, open File → Preferences → Components → Install, select the new `foo_melisma_bridge.fb2k-component` from the v0.3 GitHub Actions artifact and restart Foobar2000. Use it with Melisma Windows v0.6.13 or later.
+
+No network access, path exposure, cover modifications, or audio interception. This is a one-way read-only feed of the current album image. Native Foobar artwork is given priority over Windows media-session artwork to avoid stale images from previous songs.
+
+---
+
+# Melisma Foobar2000 Bridge v0.2 — read-only playback and song metadata
+
+Foobar2000's Windows media-session API can omit the artist, album and useful duration while the native v0.1 timing bridge works. The Windows lyrics viewer then searches for incomplete song metadata and produces false misses or plain lyrics.
+
+Bridge v0.2 keeps the **original** Local\\MelismaFoobarBridge_v1 time mapping unchanged, and adds a separate optional Local\\MelismaFoobarMetadata_v1 mapping holding only title, artist, album (UTF-8, 256 bytes each) and track generation. Song tags are read by the Foobar2000 SDK's title formatting from the current track, once on track-change/tag-edit events; no network, filesystem scan, audio samples or control of playback. No file path is exposed to the lyrics viewer.
+
+## Installation
+
+1. Extract the GitHub Actions bridge package and use Foobar2000 **File → Preferences → Components → Install** to select `foo_melisma_bridge.fb2k-component`.
+2. Confirm replacement of old **Melisma Foobar2000 Bridge v0.1**, and restart Foobar2000.
+3. Run Melisma Windows v0.6.11; **Sources…** now reports the native Foobar title, artist, album and source duration.
+4. If the artist is *still* blank, check that Foobar2000 actually shows an Artist metadata tag for this file. The bridge does not invent artist identities.
+
+This component is currently for **Foobar2000 64-bit on Windows x64**, and must be manually tested. v0.1 time-only readers remain compatible.
+
 # Melisma Foobar2000 Bridge — Windows karaoke timing prototype
 
 This is an **optional, read-only Foobar2000 x64 component** for the first Windows Melisma Karaoke proof of concept.
