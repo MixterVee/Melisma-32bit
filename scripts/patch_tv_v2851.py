@@ -153,10 +153,18 @@ sheet=root/"ui/SettingsSheet.kt"
 replace(sheet,"import com.melisma.app.settings.WordEffect","import com.melisma.app.settings.WordEffect\nimport com.melisma.app.settings.canFavourite")
 source=sheet.read_text(encoding="utf-8")
 start=source.index('                ChipGroup(\n                    label = "Animation style",')
-end=source.index('                ChipGroup(\n                    label = "Text animation",',start)
+# Replace ONLY the animation selection chip group. All later-added renderer,
+# resolution, quality and diagnostic controls must remain in the menu.
+import re
+match=re.search(r'(?m)^                \)\s*$',source[start:])
+if match is None:raise RuntimeError("Animation style chip group end not found")
+end=start+match.end()
 assert "store.setWordEffect(it)" in source[start:end]
-source=source[:start]+'''                FavouriteAnimationPicker(settings,store,accent)
-'''+source[end:]
+assert "setLyricRenderMode" not in source[start:end]
+source=source[:start]+"                FavouriteAnimationPicker(settings,store,accent)\n"+source[end:]
+# Ensure later additions were not lost before writing the settings sheet.
+for callback in ("setAnimationQuality","setDiagnosticFlatLyrics","setLyricRenderMode","setSoftwareRasterResolution"):
+    if "store."+callback+"(" not in source:raise RuntimeError("Missing animation settings control: "+callback)
 source+='''
 /** Compact list with distinct, D-pad focusable effect and star controls. */
 @Composable
