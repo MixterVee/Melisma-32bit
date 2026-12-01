@@ -21,7 +21,8 @@ internal enum MelismaLyricAnimation
     Fireworks,
     Warped,
     Smoke,
-    Outlined
+    Outlined,
+    Rainbow, Spin, Swivel, Squeeze, Rock, Flip, RandomFavourites
 }
 
 internal sealed class RandomLyricAnimation
@@ -32,18 +33,22 @@ internal sealed class RandomLyricAnimation
     internal RandomLyricAnimation(Func<int, int>? next = null) =>
         _next = next ?? (n => System.Random.Shared.Next(n));
 
-    internal MelismaLyricAnimation Resolve(MelismaLyricAnimation setting, ulong epoch)
+    private MelismaLyricAnimation _mode = MelismaLyricAnimation.Random;
+    private MelismaLyricAnimation[] _favourites = [];
+    internal MelismaLyricAnimation Resolve(MelismaLyricAnimation setting, ulong epoch, IEnumerable<MelismaLyricAnimation>? favourites = null)
     {
-        if (setting != MelismaLyricAnimation.Random) return setting;
-        if (_epoch != epoch)
+        if (setting is not (MelismaLyricAnimation.Random or MelismaLyricAnimation.RandomFavourites)) return setting;
+        var saved = setting == MelismaLyricAnimation.RandomFavourites ? LyricAnimationMotion.OrderedFavourites(favourites) : [];
+        if (_epoch != epoch || _mode != setting || !_favourites.SequenceEqual(saved))
         {
             MelismaLyricAnimation[] pool = [MelismaLyricAnimation.AndroidEnlargement,
                 MelismaLyricAnimation.BouncingBall, MelismaLyricAnimation.Underline,
                 MelismaLyricAnimation.Glow, MelismaLyricAnimation.SoapBubbles,
-                MelismaLyricAnimation.Fireball, MelismaLyricAnimation.Electricity, MelismaLyricAnimation.AtomicField, MelismaLyricAnimation.ColorfulGasCloud, MelismaLyricAnimation.Sparkles, MelismaLyricAnimation.Fireworks, MelismaLyricAnimation.Warped, MelismaLyricAnimation.Smoke, MelismaLyricAnimation.Outlined];
-            if (_epoch.HasValue) pool = pool.Where(x => x != _selected).ToArray();
-            _selected = pool[_next(pool.Length)];
-            _epoch = epoch;
+                MelismaLyricAnimation.Fireball, MelismaLyricAnimation.Electricity, MelismaLyricAnimation.AtomicField, MelismaLyricAnimation.ColorfulGasCloud, MelismaLyricAnimation.Sparkles, MelismaLyricAnimation.Fireworks, MelismaLyricAnimation.Warped, MelismaLyricAnimation.Smoke, MelismaLyricAnimation.Spin, MelismaLyricAnimation.Swivel, MelismaLyricAnimation.Squeeze, MelismaLyricAnimation.Rock, MelismaLyricAnimation.Flip, MelismaLyricAnimation.Rainbow, MelismaLyricAnimation.Outlined];
+            if (setting == MelismaLyricAnimation.RandomFavourites) pool = saved;
+            if (_epoch.HasValue && pool.Length > 1) pool = pool.Where(x => x != _selected).ToArray();
+            _selected = pool.Length == 0 ? MelismaLyricAnimation.AndroidEnlargement : pool[_next(pool.Length)];
+            _epoch = epoch; _mode = setting; _favourites = saved;
         }
         return _selected;
     }
@@ -159,6 +164,42 @@ internal static class LyricAnimationMotion
     internal static bool RequiresWordGeometry(MelismaLyricAnimation style) =>
         style != MelismaLyricAnimation.HighlightOnly && style != MelismaLyricAnimation.SoapBubbles;
 
+    internal static bool CanFavourite(MelismaLyricAnimation style) => Enum.IsDefined(style) && style is not (MelismaLyricAnimation.Random or MelismaLyricAnimation.RandomFavourites);
+    internal static MelismaLyricAnimation[] OrderedFavourites(IEnumerable<MelismaLyricAnimation>? saved) =>
+        saved == null ? [] : Enum.GetValues<MelismaLyricAnimation>().Where(x => CanFavourite(x) && saved.Contains(x)).ToArray();
+    internal static MelismaLyricAnimation? NextFavourite(MelismaLyricAnimation current, IEnumerable<MelismaLyricAnimation>? saved)
+    {
+        var choices = OrderedFavourites(saved);
+        return choices.Length == 0 ? null : choices[(Array.IndexOf(choices,current)+1)%choices.Length];
+    }
+    internal static bool IsRotation(MelismaLyricAnimation s) => s is MelismaLyricAnimation.Spin or MelismaLyricAnimation.Swivel or MelismaLyricAnimation.Squeeze or MelismaLyricAnimation.Rock or MelismaLyricAnimation.Flip;
     internal static bool UsesEnlargement(MelismaLyricAnimation style) =>
-        style == MelismaLyricAnimation.AndroidEnlargement;
+        style == MelismaLyricAnimation.AndroidEnlargement || style == MelismaLyricAnimation.Rainbow || IsRotation(style);
+    internal static float RainbowPhase(long ms) => ((ms%2400+2400)%2400)/2400f;
+    internal static float RainbowMix(long position,long start,long end)
+    {
+        long duration=end-start, elapsed=position-start;
+        if(duration<=0 || elapsed<0)return 0;
+        return elapsed<duration ? Smooth(elapsed/Math.Clamp(duration*0.35f,1f,100f)) : Smooth(1f-(elapsed-duration)/Math.Clamp(duration*0.60f,1f,140f));
+    }
+    internal static float RotationProgress(long position,long start,long end) => end-start<140 ? 0 : Math.Clamp((position-start)/(float)Math.Min(650,end-start),0,1);
+    internal static float RotationAngle(MelismaLyricAnimation style,float t,long duration)
+    {
+        if(t<=0 || t>=1 || duration<140)return 0;
+        float wave=MathF.Sin(2*MathF.PI*t);
+        return style switch {
+            MelismaLyricAnimation.Spin => duration>=480 ? 360*Smooth(t) : 20*wave,
+            MelismaLyricAnimation.Swivel => 55*wave,
+            MelismaLyricAnimation.Rock => 13*wave,
+            MelismaLyricAnimation.Flip => duration>=480 ? 360*Smooth(t) : 45*MathF.Sin(MathF.PI*t),
+            _=>0
+        };
+    }
+    internal static float Squeeze(float t) { float wave=MathF.Sin(MathF.PI*Math.Clamp(t,0,1)); return 1-0.38f*wave*wave; }
+    internal static string Label(MelismaLyricAnimation s) => s switch {
+        MelismaLyricAnimation.Random=>"Random (each song)", MelismaLyricAnimation.RandomFavourites=>"Random favourites",
+        MelismaLyricAnimation.AndroidEnlargement=>"Android-style enlargement", MelismaLyricAnimation.BouncingBall=>"Bouncing ball",
+        MelismaLyricAnimation.HighlightOnly=>"Highlight only (no motion)", MelismaLyricAnimation.SoapBubbles=>"Soap bubbles",
+        MelismaLyricAnimation.AtomicField=>"Atomic field", MelismaLyricAnimation.ColorfulGasCloud=>"Colorful gas cloud", _=>s.ToString()
+    };
 }
